@@ -621,7 +621,7 @@ function startTrans(to, kind = 'dark') { if (!trans) trans = { to, kind, t: 0, d
 function doSwap(to) {
   const at = { hall: [0, 8], cubes: [0, 16], core: [0, 18], void: [0, 0] }[to];
   shiftAll(at[0], at[1]); H.yaw = Math.PI; lastYaw = H.yaw; world.cam.yaw = 0;
-  space = to; spaceT = 0; leadAt = 10; spaces.apply(to);
+  space = to; spaceT = 0; leadAt = 10; spaces.apply(to); zones.forEach(z => { z.g.visible = to === 'void'; });
   if (to === 'hall') spaces.hall.enter(); if (to === 'cubes') spaces.cubes.enter(); if (to === 'core') spaces.core.enter();
   if (mode === 'lead') go('rejoin');
   nextAt = time + 5;
