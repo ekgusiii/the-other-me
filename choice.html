@@ -9,14 +9,14 @@
 </head>
 <body>
 <script type="module">
-import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, createAudio, PoseHistory, wrapAngle } from './engine.js';
+import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, createAudio, PoseHistory, Jumper, wrapAngle } from './engine.js';
 
 /* =========================================================
    03. 거리 두기 — 멈추면 떨어지고, 움직이면 함께 간다
    - 함께 감: 걷거나 뛰면 그림자가 몸에 붙어 따라온다 ("함께 있어도 괜찮다.")
    - 멈춰 서 있으면: 그림자가 자연스럽게 몸에서 떨어져 나가 제 삶을 산다 ("나는 그림자가 아니다.")
    - 다시 움직이면 그림자가 걸어서 돌아와 곁에 붙는다
-   - SPACE를 누르고 있으면 달린다
+   - SPACE: 점프 · SHIFT: 달리기
    ========================================================= */
 const ui = mountUI({ sub: '03 — CHOOSE DISTANCE', needsStick: true });
 const world = createWorld({ angle: 0.6, camDist: 9.5, camPitch: 0.58, camFov: 48 });
@@ -36,7 +36,10 @@ addEventListener('keyup', e => keys.delete(norm(e)));
 addEventListener('blur', () => keys.clear());
 
 const H = { x: 0, z: 0, yaw: Math.PI, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0, run: 0 };
+const J = new Jumper();
+J.onJump = () => audio.step(H.x, H.z, 0, 0.6, 'hero'); J.onLand = () => audio.step(H.x, H.z, 1, 1.5, 'hero');
 function updateHero(dt) {
+  J.update(dt, ui.takeJump());
   let ix = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + ui.stick.x, iz = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0) + ui.stick.y;
   const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
   const sy = Math.sin(world.cam.yaw), cy = Math.cos(world.cam.yaw), k = 1 - Math.exp(-9 * dt);
@@ -96,7 +99,7 @@ function updateShadow(dt, now) {
   if (mode === 'together') {                                    // 함께 간다: 몸에 붙어 조금 늦게 따라온다
     const d = hist.sample(now, FOLLOW);
     G.x += (d.x - G.x) * k(8); G.z += (d.z - G.z) * k(8);
-    G.yaw = d.yaw; G.phase = d.phase; G.amp = d.amp; G.run = d.run || 0;
+    G.yaw = d.yaw; G.phase = d.phase; G.amp = d.amp; G.run = d.run || 0; G.y = d.y || 0; G.cr = d.crouch || 0;
     G.armsUp += (0 - G.armsUp) * k(2); G.lean += (0 - G.lean) * k(2); G.headTilt += (0 - G.headTilt) * k(2);
     scl.x += (1 - scl.x) * k(2); scl.y += (1 - scl.y) * k(2); scl.z += (1 - scl.z) * k(2);
     motion += (0 - motion) * k(3);
@@ -169,6 +172,7 @@ function updateShadow(dt, now) {
     if (dist < 0.35) { mode = 'together'; saidTog = true; ui.say('함께 있어도 괜찮다.', 9000); audio.swell(); }
   }
 
+  if (mode !== 'together') { G.y = 0; G.cr = 0; }
   // 빛: 함께 있을 땐 따뜻하다
   const warmOn = mode === 'together' && saidTog;
   glow += ((warmOn ? 1.15 : 1) - glow) * k(0.8);
@@ -184,7 +188,7 @@ const fwd = new THREE.Vector3(), cold = new THREE.Color(1, 1, 1), hot = new THRE
 ui.onEnter(() => {
   entered = true; audio.start(); enterTime = performance.now() / 1000;
   setTimeout(() => ui.cap('03 &nbsp; CHOOSE DISTANCE'), 2200); setTimeout(() => ui.cap(null), 7500);
-  setTimeout(() => ui.hint((ui.isTouch ? '왼쪽 스틱 · 오른쪽 RUN' : 'W A S D &nbsp;·&nbsp; SPACE 달리기') + ' &nbsp;·&nbsp; 걸어 보세요', 5500), 4500);
+  setTimeout(() => ui.hint((ui.isTouch ? '왼쪽 스틱 · 오른쪽 JUMP' : 'W A S D &nbsp;·&nbsp; SPACE 점프 &nbsp;·&nbsp; SHIFT 달리기') + ' &nbsp;·&nbsp; 걸어 보세요', 5500), 4500);
   setTimeout(() => { if (mode === 'together' && !shownSep) ui.hint('이제 멈춰 서 보세요', 6000); }, 22000);
 });
 
@@ -192,7 +196,7 @@ function frame() {
   const now = performance.now() / 1000, dt = Math.min(0.05, now - last); last = now;
   const el = entered ? now - enterTime : 0;
   if (entered) updateHero(dt);
-  const hp = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t, run: H.run };
+  const hp = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t, run: H.run, y: J.y, crouch: J.cr };
   hist.push(now, hp);
   if (entered && el > 3) updateShadow(dt, now);
 
@@ -203,7 +207,7 @@ function frame() {
   hero.apply({ ...hp, headYaw });
 
   // 그림자 pose
-  const gp = { x: G.x, z: G.z, yaw: G.yaw, phase: G.phase, amp: G.amp, t: G.t, run: G.run, armsUp: G.armsUp, lean: G.lean, headTilt: G.headTilt };
+  const gp = { x: G.x, z: G.z, yaw: G.yaw, phase: G.phase, amp: G.amp, t: G.t, run: G.run, y: G.y || 0, crouch: G.cr || 0, armsUp: G.armsUp, lean: G.lean, headTilt: G.headTilt };
   ghost.apply(gp, scl);
 
   world.updateCamera(dt, H.x, H.z, 4); world.updateLight(dt, H.x, H.z, 1.4);
@@ -214,6 +218,6 @@ function frame() {
   requestAnimationFrame(frame);
 }
 frame();
-window.__ome = { H, G, scl, world, get mode() { return mode; }, get sp() { return sp; }, set sp(v) { sp = v; }, set mode(v) { mode = v; }, setHero(x, z) { H.x = x; H.z = z; } };
+window.__ome = { J, H, G, scl, world, get mode() { return mode; }, get sp() { return sp; }, set sp(v) { sp = v; }, set mode(v) { mode = v; }, setHero(x, z) { H.x = x; H.z = z; } };
 </script>
 </body>

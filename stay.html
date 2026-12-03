@@ -9,7 +9,7 @@
 </head>
 <body>
 <script type="module">
-import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, createAudio, PoseHistory, wrapAngle, styleFromURL } from './engine.js';
+import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, createAudio, PoseHistory, Jumper, wrapAngle, styleFromURL } from './engine.js';
 
 /* =========================================================
    02. 그림자가 다가오기 — 불편한 감정을 반드시 없애거나 피할 필요는 없다
@@ -36,7 +36,10 @@ addEventListener('blur', () => keys.clear());
 
 const H = { x: 0, z: 0, yaw: Math.PI * 0.9, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0, run: 0 };
 const WALK = 2.3, RUN = 4.4;
+const J = new Jumper();
+J.onJump = () => audio.step(H.x, H.z, 0, 0.6, 'hero'); J.onLand = () => audio.step(H.x, H.z, 1, 1.5, 'hero');
 function updateHero(dt) {
+  J.update(dt, ui.takeJump());
   let ix = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + ui.stick.x;
   let iz = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0) + ui.stick.y;
   const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
@@ -138,7 +141,7 @@ function frame() {
   if (entered && el > 4) updateShadow(dt, now);
 
   // 몸: 그림자를 시선으로 따라가고, 다가올수록 몸이 살짝 물러난다. 옆에 머물면 다시 편안해진다.
-  const hp = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t, run: H.run };
+  const hp = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t, run: H.run, y: J.y, crouch: J.cr };
   hist.push(now, hp);
   const gd = Math.hypot(G.x - H.x, G.z - H.z);
   const tracking = mode === 'approach' || (mode === 'settle' && settleT < 3);
@@ -149,7 +152,7 @@ function frame() {
 
   // 그림자: 접근 중에는 독립적으로, 곁에 머문 뒤에는 몸을 조금 늦게 닮는다
   const gp = mode === 'rest' || (mode === 'settle' && settleT > 5)
-    ? (() => { const s = hist.sample(now, 0.8); return { x: G.x, z: G.z, yaw: s.yaw, phase: s.phase, amp: s.amp, t: s.t }; })()
+    ? (() => { const s = hist.sample(now, 0.8); return { x: G.x, z: G.z, yaw: s.yaw, phase: s.phase, amp: s.amp, t: s.t, y: s.y, crouch: s.crouch }; })()
     : { x: G.x, z: G.z, yaw: G.yaw, phase: G.phase, amp: G.amp, t: G.t };
   ghost.apply(gp, G.s);
 
@@ -161,7 +164,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 frame();
-window.__ome = { G, H, world, get mode() { return mode; } };
+window.__ome = { J, G, H, world, get mode() { return mode; } };
 </script>
 </body>
 </html>

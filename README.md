@@ -4,7 +4,7 @@
 - `index.html` 메뉴
 - `observe.html` 01 그림자 관찰하기 — 앉아서 그림자의 변화를 바라본다
 - `stay.html` 02 그림자가 다가오기 — 도망치거나, 가만히 기다린다
-- `choice.html` 03 거리 두기 — 멈추면 그림자가 떨어지고, 움직이면 함께 간다 (SPACE 달리기)
+- `choice.html` 03 거리 두기 — 멈추면 그림자가 떨어지고, 움직이면 함께 간다 (SPACE 점프 · SHIFT 달리기)
 - `stage01.html` STAGE 01 — 걸어 다니는 기본 버전
 - `character.html` 캐릭터 A~F 테스트 (몸 · 그림자를 따로 전환)
 - `figure.js` 하나의 캐릭터 + 여섯 가지 겉모습

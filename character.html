@@ -22,7 +22,7 @@
 </head>
 <body>
 <script type="module">
-import { THREE, mountUI, createWorld, lightOn, Figure, ghostMat, STYLES, createAudio, wrapAngle, darkMat } from './engine.js';
+import { THREE, mountUI, createWorld, lightOn, Figure, ghostMat, STYLES, createAudio, wrapAngle, Jumper, darkMat } from './engine.js';
 
 /* 캐릭터 A~F 테스트: 몸과 그림자를 각각 다른 상태로 바꿔 본다 */
 const ui = mountUI({ sub: 'CHARACTER — A ~ F', needsStick: true });
@@ -59,7 +59,10 @@ const norm = e => ({ ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: '
 addEventListener('keydown', e => { if (e.repeat) return; keys.add(norm(e)); });
 addEventListener('keyup', e => keys.delete(norm(e)));
 const H = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0, sit: 0, run: 0 };
+const J = new Jumper();
+J.onJump = () => audio.step(H.x, H.z, 0); J.onLand = () => audio.step(H.x, H.z, 1);
 function update(dt) {
+  J.update(dt, ui.takeJump(), !sitting);
   const ix0 = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + ui.stick.x, iz0 = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0) + ui.stick.y;
   const mv = sitting ? 0 : 1, len = Math.hypot(ix0, iz0), ix = len > 1 ? ix0 / len : ix0, iz = len > 1 ? iz0 / len : iz0;
   const sy = Math.sin(world.cam.yaw), cy = Math.cos(world.cam.yaw), k = 1 - Math.exp(-9 * dt);
@@ -79,14 +82,14 @@ ui.onEnter(() => { entered = true; audio.start(); t0 = performance.now() / 1000;
 (function frame() {
   const now = performance.now() / 1000, dt = Math.min(0.05, now - last); last = now;
   if (entered) update(dt);
-  const pose = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t, sit: H.sit, run: H.run };
+  const pose = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t, sit: H.sit, run: H.run, y: J.y, crouch: J.cr };
   hero.apply(pose); ghost.apply(pose);
   world.updateCamera(dt, H.x, H.z, 4); world.updateLight(dt, H.x, H.z, 1.4);
   world.spot.intensity = world.cfg.intensity * (entered ? lightOn(now - t0) : 0);
   world.camera.getWorldDirection(fwd); audio.listener(world.camera.position, fwd);
   world.render(); requestAnimationFrame(frame);
 })();
-window.__ome = { H, setBody, setShadow, hero, ghost, world };
+window.__ome = { J, H, setBody, setShadow, hero, ghost, world };
 </script>
 </body>
 </html>

@@ -33,10 +33,11 @@ const CSS = `
   #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,.22); }
   #act { position: fixed; right: calc(34px + env(safe-area-inset-right)); bottom: calc(52px + env(safe-area-inset-bottom)); min-width: 92px; padding: 0 18px; height: 64px; border-radius: 32px; box-sizing: border-box; border: 1px solid rgba(255,255,255,.22); display: none; align-items: center; justify-content: center; font-size: 11px; letter-spacing: .2em; color: rgba(255,255,255,.7); touch-action: none; z-index: 6; opacity: 0; transition: opacity 1.2s; }
   #act.on { opacity: .75; } #act:active { background: rgba(255,255,255,.18); }
-  #act.hi { bottom: calc(132px + env(safe-area-inset-bottom)); }
-  #run { position: fixed; right: calc(34px + env(safe-area-inset-right)); bottom: calc(52px + env(safe-area-inset-bottom)); width: 64px; height: 64px; border-radius: 50%; box-sizing: border-box; border: 1px solid rgba(255,255,255,.22); display: none; align-items: center; justify-content: center; font-size: 10px; letter-spacing: .18em; color: rgba(255,255,255,.7); touch-action: none; z-index: 6; opacity: .5; user-select: none; -webkit-user-select: none; }
+  #jump { position: fixed; right: calc(34px + env(safe-area-inset-right)); bottom: calc(52px + env(safe-area-inset-bottom)); width: 76px; height: 76px; border-radius: 50%; box-sizing: border-box; border: 1px solid rgba(255,255,255,.22); display: none; align-items: center; justify-content: center; font-size: 10px; letter-spacing: .18em; color: rgba(255,255,255,.7); touch-action: none; z-index: 6; opacity: .5; user-select: none; -webkit-user-select: none; }
+  #jump:active { background: rgba(255,255,255,.18); opacity: .85; }
+  #run { position: fixed; right: calc(44px + env(safe-area-inset-right)); bottom: calc(146px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 50%; box-sizing: border-box; border: 1px solid rgba(255,255,255,.22); display: none; align-items: center; justify-content: center; font-size: 10px; letter-spacing: .18em; color: rgba(255,255,255,.7); touch-action: none; z-index: 6; opacity: .5; user-select: none; -webkit-user-select: none; }
   #run.down { background: rgba(255,255,255,.18); opacity: .85; }
-  body.touch #stick { display: block; } body.touch #act, body.touch #run { display: flex; }
+  body.touch #stick { display: block; } body.touch #act, body.touch #run, body.touch #jump { display: flex; }
   body.touch .cap { bottom: auto; top: calc(24px + env(safe-area-inset-top)); left: 64px; }
 `;
 
@@ -50,7 +51,7 @@ export function mountUI({ sub, needsStick = false, actKey = false }) {
     <canvas id="view"></canvas><div id="vignette"></div><div id="dark"></div><div id="grain"></div>
     <a id="back" href="./">‹</a>
     <div id="cap" class="cap"></div><div id="say"></div><div id="hint"></div>
-    <div id="stick"><i></i></div><div id="act"></div><div id="run">RUN</div>
+    <div id="stick"><i></i></div><div id="act"></div><div id="run">RUN</div><div id="jump">JUMP</div>
     <div id="intro"><h1>THE OTHER ME</h1><div class="s">${sub}</div><div class="h">헤드폰을 착용하고, 화면을 클릭하세요</div></div>`);
 
   const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1;
@@ -84,21 +85,25 @@ export function mountUI({ sub, needsStick = false, actKey = false }) {
 
   let actCb = null;
   const actKeys = actKey ? ['KeyE', 'Enter'] : ['Space'];
-  if (actKey) $('act').classList.add('hi');
   addEventListener('keydown', e => { if (actKeys.includes(e.code) && !e.repeat && actCb) actCb(); });
   $('act').addEventListener('pointerdown', () => actCb && actCb());
-  /* 달리기: 스페이스를 누르고 있는 동안 (터치: RUN 버튼) */
-  let spaceDown = false, btnDown = false;
-  addEventListener('keydown', e => { if (e.code === 'Space') spaceDown = true; });
-  addEventListener('keyup', e => { if (e.code === 'Space') spaceDown = false; });
-  addEventListener('blur', () => { spaceDown = false; btnDown = false; $('run').classList.remove('down'); });
+  /* 점프: 스페이스 (터치: JUMP 버튼) / 달리기: Shift를 누르고 있는 동안 (터치: RUN 버튼) */
+  let shiftDown = false, btnDown = false, jumpQ = false, started = false;
+  addEventListener('keydown', e => {
+    if (e.code === 'Space' && !e.repeat && started) jumpQ = true;
+    if (e.key === 'Shift') shiftDown = true;
+  });
+  addEventListener('keyup', e => { if (e.key === 'Shift') shiftDown = false; });
+  addEventListener('blur', () => { shiftDown = false; btnDown = false; $('run').classList.remove('down'); });
+  $('jump').addEventListener('pointerdown', () => { if (started) jumpQ = true; });
   const runEl = $('run');
   runEl.addEventListener('pointerdown', e => { btnDown = true; runEl.setPointerCapture(e.pointerId); runEl.classList.add('down'); });
   const runEnd = () => { btnDown = false; runEl.classList.remove('down'); };
   runEl.addEventListener('pointerup', runEnd); runEl.addEventListener('pointercancel', runEnd);
   return {
     isTouch, stick,
-    get running() { return spaceDown || btnDown; },
+    get running() { return shiftDown || btnDown; },
+    takeJump() { const j = jumpQ; jumpQ = false; return j; },
     onAct(cb) { actCb = cb; },
     setAct(label) { const el = $('act'); if (label) { el.textContent = label; el.classList.add('on'); } else el.classList.remove('on'); },
     cap: (t, ms) => flash($('cap'), t, ms),
@@ -109,7 +114,7 @@ export function mountUI({ sub, needsStick = false, actKey = false }) {
     dark: v => { $('dark').style.opacity = v.toFixed(3); },
     onEnter(cb) {
       let done = false;
-      const go = () => { if (done) return; done = true; $('intro').classList.add('out'); setTimeout(() => $('intro').remove(), 2600); cb(); };
+      const go = () => { if (done) return; done = true; started = true; jumpQ = false; $('intro').classList.add('out'); setTimeout(() => $('intro').remove(), 2600); cb(); };
       $('intro').addEventListener('pointerdown', go);
       addEventListener('keydown', e => { if (e.code === 'Space' || e.key === 'Enter') go(); });
     },
@@ -324,6 +329,19 @@ export class PoseHistory {
     const target = now - delay;
     for (let i = this.buf.length - 1; i >= 0; i--) if (this.buf[i].time <= target) return this.buf[i].pose;
     return this.buf[0].pose;
+  }
+}
+/* 점프: 스페이스를 누르면 잠깐 웅크렸다가 뛰어올라 착지한다 */
+export class Jumper {
+  constructor() { this.y = 0; this.vy = 0; this.cr = 0; this.pend = 0; this.air = false; this.onJump = null; this.onLand = null; }
+  get busy() { return this.air || this.pend > 0; }
+  update(dt, wantJump, enabled = true) {
+    if (wantJump && enabled && !this.busy) { this.pend = 0.1; this.cr = 1; }
+    if (this.pend > 0) { this.pend -= dt; if (this.pend <= 0) { this.vy = 4.4; this.air = true; this.cr = 0; this.onJump && this.onJump(); } }
+    if (this.air) {
+      this.vy -= 11 * dt; this.y += this.vy * dt;
+      if (this.y <= 0) { this.y = 0; this.vy = 0; this.air = false; this.cr = 0.75; this.onLand && this.onLand(); }
+    } else if (this.pend <= 0) this.cr = Math.max(0, this.cr - dt * 4.5);
   }
 }
 export const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));

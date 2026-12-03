@@ -237,7 +237,7 @@ export class Figure {
 
   apply(p, scale = 1, offset = null) {
     const r = this.root;
-    r.position.set(p.x, 0, p.z); if (offset) r.position.add(offset);
+    r.position.set(p.x, p.y || 0, p.z); if (offset) r.position.add(offset);
     r.rotation.y = p.yaw;
     if (typeof scale === 'number') r.scale.setScalar(scale); else r.scale.copy(scale);
 
@@ -276,5 +276,18 @@ export class Figure {
     this.armL.sh.rotation.x = mix(lx, -3.05, U); this.armR.sh.rotation.x = mix(rx, -3.05, U);
     this.armL.el.rotation.x = mix(le, -0.1, U);  this.armR.el.rotation.x = mix(re, -0.1, U);
     this.armL.sh.rotation.z = mix( 0.05, 0.25, U); this.armR.sh.rotation.z = mix(-0.05, -0.25, U);
+
+    // 점프: 웅크렸다가(crouch) 뛰어오르고(y>0) 착지하며 다시 웅크린다
+    const C = p.crouch || 0, A = Math.min(1, (p.y || 0) / 0.12), J = Math.max(C, A);
+    if (J > 0.001) {
+      this.pelvis.position.y -= 0.2 * C * w;
+      this.torso.rotation.x += 0.3 * C - 0.08 * A;
+      const kx = mix(0, 1.25, C * 0.9 + A * 0.55), hx = mix(0, -0.75, C * 0.9 + A * 0.5);
+      this.legL.hp.rotation.x = mix(this.legL.hp.rotation.x, hx, Math.min(1, J)); this.legR.hp.rotation.x = mix(this.legR.hp.rotation.x, hx - 0.1, Math.min(1, J));
+      this.legL.kn.rotation.x = mix(this.legL.kn.rotation.x, kx, Math.min(1, J)); this.legR.kn.rotation.x = mix(this.legR.kn.rotation.x, kx, Math.min(1, J));
+      const ax = mix(0.35, -1.5, A) * 1, ex = -0.5 * A - 0.3 * C;
+      this.armL.sh.rotation.x = mix(this.armL.sh.rotation.x, ax, Math.min(1, J)); this.armR.sh.rotation.x = mix(this.armR.sh.rotation.x, ax, Math.min(1, J));
+      this.armL.el.rotation.x = mix(this.armL.el.rotation.x, ex, Math.min(1, J)); this.armR.el.rotation.x = mix(this.armR.el.rotation.x, ex, Math.min(1, J));
+    }
   }
 }
