@@ -41,9 +41,6 @@ const SIDE = new THREE.Vector2(Lo.z / LD, -Lo.x / LD);            // 빛에 수�
 const hero = new Figure(darkMat()).setVisibleBody(); scene.add(hero.root);
 const keys = new Set();
 const norm = e => ({ ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' }[e.key] || e.key.toLowerCase());
-const sndLabel = document.createElement('div'); sndLabel.style.cssText = 'position:fixed;left:50%;bottom:64px;transform:translateX(-50%);color:#777;font:12px/1.4 sans-serif;letter-spacing:.2em;z-index:20;opacity:0;transition:opacity .6s;pointer-events:none'; document.body.appendChild(sndLabel);
-let sndT = 0; function showSnd(m) { sndLabel.textContent = '소리 ' + (m + 1) + ' / 6 · ' + audio.slitNames[m] + '  (N: 다음)'; sndLabel.style.opacity = 1; clearTimeout(sndT); sndT = setTimeout(() => { sndLabel.style.opacity = 0; }, 3500); }
-{ const q = +new URLSearchParams(location.search).get('snd'); if (q >= 1 && q <= 6) audio.slitCur = q - 1; }
 addEventListener('keydown', e => { if (e.repeat) return; keys.add(norm(e)); if (e.key.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => keys.delete(norm(e)));
 addEventListener('blur', () => keys.clear());
@@ -53,7 +50,6 @@ addEventListener('keydown', e => {
   if (!entered || e.repeat) return;
   const m = /^Digit([1-7])$/.exec(e.code);
   if (m) { e.preventDefault(); const to = ROOMS[+m[1] - 1]; if (to !== space) startTrans(to, 'quick'); }
-  else if (e.code === 'KeyN' && space === 'slit') { const m = audio.slitMode((audio.slitCur = ((audio.slitCur ?? 0) + 1) % 6)); showSnd(m); }
   else if (e.code === 'KeyQ' && e.shiftKey) { e.preventDefault(); if (space !== 'void') startTrans('void', 'quick'); }
 });
 
@@ -638,7 +634,6 @@ function doSwap(to) {
   const at = { hall: [0, 8], cubes: [0, 16], core: [0, 18], office: [0, 12], ink: [0, 10], slit: [0, 2.8], void: [0, 0] }[to];
   shiftAll(at[0], at[1]); H.yaw = Math.PI; lastYaw = H.yaw; world.cam.yaw = 0;
   { const V = { office: [0.16, 7, 55], ink: [0.14, 8, 50], slit: [0.45, 5.5, 66] }[to] || [0.58, 9.5, 48]; world.cam.pitch = V[0]; world.cam.dist = V[1]; world.camera.fov = V[2]; world.camera.updateProjectionMatrix(); }
-  if (to === 'slit') showSnd(audio.slitCur ?? 0);
   space = to; spaceT = 0; leadAt = 10; spaces.apply(to); zones.forEach(z => { z.g.visible = to === 'void'; });
   if (to === 'hall') spaces.hall.enter(); if (to === 'cubes') spaces.cubes.enter(); if (to === 'core') spaces.core.enter(); if (to === 'office') spaces.office.enter(); if (to === 'ink') spaces.ink.enter(); if (to === 'slit') spaces.slit.enter();
   if (mode === 'lead') go('rejoin');

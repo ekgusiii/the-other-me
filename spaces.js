@@ -548,7 +548,7 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
   };
   slit.enter = function () {
     this.active = true; this.t = 0; this.L = 0; this.state = 'press'; this.frozenT = 0; this.stepT = 0; this.gap = 0.8; this.done = false; this.seed(); this.drawFeet(false);
-    this.wall.position.y = this.gap + 4; if (audio && audio.slitMode) audio.slitMode(audio.slitCur ?? 0);
+    this.wall.position.y = this.gap + 4;
   };
   slit.leave = function () { if (!this.active) return; this.active = false; if (audio) { audio.slitBed(0, 0.05); audio.hush(1, 0.3); } };
   slit.freeze = function () {

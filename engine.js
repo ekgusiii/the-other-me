@@ -322,7 +322,7 @@ export function createAudio() {
 
   /* ---- 6번 방: ASMR 식 공간음향 — 여섯 가지 질감 (N 키로 바꿔 들어볼 수 있다) ---- */
   api.slitNames = ['또각 · 발소리', '속삭임', '옷깃 스치는 소리', '먼 군중', '숨과 심장', '빗방울 발소리'];
-  let sm = 0, sb = null, slv = 0, sTimer = null, heartOn = false, tapBuf = null;
+  let sm = 2, sb = null, slv = 0, sTimer = null, heartOn = false, tapBuf = null;
   const bq = (type, f, q = 0.7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
   const SC = [0.5, 0.6, 0.45, 0.65, 0.5, 0.5];
   const loopSrc = (sec, type) => { const s = ctx.createBufferSource(); s.buffer = noiseBuffer(sec, type); s.loop = true; s.start(); return s; };
@@ -373,11 +373,11 @@ export function createAudio() {
   };
   api.slitBed = (lv, tc = 0.4) => {
     if (!ctx || !ensureSB()) return; slv = Math.max(0, Math.min(1, lv)); const t = ctx.currentTime;
-    sb.g.forEach((g, m) => g.gain.setTargetAtTime(m === sm ? slv * SC[m] : 0, t, tc));
+    sb.g.forEach((g, m) => g.gain.setTargetAtTime(m === 2 || m === 3 ? slv * SC[m] : 0, t, tc));   // 옷깃 + 먼 군중
     if (!sTimer) sTimer = setInterval(sched, 50);
     if (slv < 0.02) heartOn = false;
   };
-  api.slitMode = m => { sm = ((m % 6) + 6) % 6; heartOn = false; if (ctx) api.slitBed(slv, 0.25); return sm; };
+  api.slitMode = () => sm;
   api.slitStep = (x, z, foot = 0, gain = 1) => {
     if (!ctx) return; const t = ctx.currentTime, p = panner(x, z, 3.5, 0.8), out = ctx.createGain();
     const lpf = [1700, 380, 520, 300, 440, 700][sm], lvl = [0.5, 0.3, 0.3, 0.22, 0.36, 0.2][sm] * gain;
