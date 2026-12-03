@@ -41,7 +41,7 @@ const CSS = `
   body.touch .cap { bottom: auto; top: calc(24px + env(safe-area-inset-top)); left: 64px; }
 `;
 
-export function mountUI({ sub, needsStick = false, actKey = false }) {
+export function mountUI({ sub, needsStick = false, actKey = false, back = 'lab.html' }) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   document.head.insertAdjacentHTML('beforeend',
     '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">' +
@@ -49,7 +49,7 @@ export function mountUI({ sub, needsStick = false, actKey = false }) {
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">');
   document.body.insertAdjacentHTML('beforeend', `
     <canvas id="view"></canvas><div id="vignette"></div><div id="dark"></div><div id="grain"></div>
-    <a id="back" href="./">‹</a>
+    ${back ? `<a id="back" href="${back}">‹</a>` : ''}
     <div id="cap" class="cap"></div><div id="say"></div><div id="hint"></div>
     <div id="stick"><i></i></div><div id="act"></div><div id="run">RUN</div><div id="jump">JUMP</div>
     <div id="intro"><h1>THE OTHER ME</h1><div class="s">${sub}</div><div class="h">헤드폰을 착용하고, 화면을 클릭하세요</div></div>`);
