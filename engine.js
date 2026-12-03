@@ -31,7 +31,9 @@ const CSS = `
   #back { position: fixed; left: 18px; top: calc(14px + env(safe-area-inset-top)); color: #fff; opacity: .28; font-size: 20px; text-decoration: none; z-index: 7; padding: 6px 10px; }
   #stick { position: fixed; left: calc(34px + env(safe-area-inset-left)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 120px; height: 120px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18); touch-action: none; display: none; z-index: 6; opacity: .55; }
   #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,.22); }
-  body.touch #stick { display: block; }
+  #act { position: fixed; right: calc(34px + env(safe-area-inset-right)); bottom: calc(52px + env(safe-area-inset-bottom)); min-width: 92px; padding: 0 18px; height: 64px; border-radius: 32px; box-sizing: border-box; border: 1px solid rgba(255,255,255,.22); display: none; align-items: center; justify-content: center; font-size: 11px; letter-spacing: .2em; color: rgba(255,255,255,.7); touch-action: none; z-index: 6; opacity: 0; transition: opacity 1.2s; }
+  #act.on { opacity: .75; } #act:active { background: rgba(255,255,255,.18); }
+  body.touch #stick { display: block; } body.touch #act { display: flex; }
   body.touch .cap { bottom: auto; top: calc(24px + env(safe-area-inset-top)); left: 64px; }
 `;
 
@@ -45,7 +47,7 @@ export function mountUI({ sub, needsStick = false }) {
     <canvas id="view"></canvas><div id="vignette"></div><div id="dark"></div><div id="grain"></div>
     <a id="back" href="./">‹</a>
     <div id="cap" class="cap"></div><div id="say"></div><div id="hint"></div>
-    <div id="stick"><i></i></div>
+    <div id="stick"><i></i></div><div id="act"></div>
     <div id="intro"><h1>THE OTHER ME</h1><div class="s">${sub}</div><div class="h">헤드폰을 착용하고, 화면을 클릭하세요</div></div>`);
 
   const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1;
@@ -77,8 +79,13 @@ export function mountUI({ sub, needsStick = false }) {
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   }
 
+  let actCb = null;
+  addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && actCb) actCb(); });
+  $('act').addEventListener('pointerdown', () => actCb && actCb());
   return {
     isTouch, stick,
+    onAct(cb) { actCb = cb; },
+    setAct(label) { const el = $('act'); if (label) { el.textContent = label; el.classList.add('on'); } else el.classList.remove('on'); },
     cap: (t, ms) => flash($('cap'), t, ms),
     say: (t, ms) => flash($('say'), t, ms),
     hint: (t, ms) => flash($('hint'), t, ms),
@@ -194,7 +201,7 @@ export const ghostMat = () => new THREE.MeshBasicMaterial({ colorWrite: false, d
    오디오 — 공간 자체가 소리를 낸다
    ========================================================= */
 export function createAudio() {
-  let ctx, master, reverb, wet, sv, svPan, tension, started = false;
+  let ctx, master, mf, reverb, wet, sv, svPan, tension, started = false;
   const api = { get ctx() { return ctx; } };
 
   const noiseBuffer = (sec, type) => {
@@ -219,7 +226,8 @@ export function createAudio() {
     if (started) return; started = true;
     try {
       ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
-      master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination); master.gain.linearRampToValueAtTime(0.9, ctx.currentTime + 4);
+      mf = ctx.createBiquadFilter(); mf.type = 'lowpass'; mf.frequency.value = 20000; mf.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = 0; master.connect(mf); master.gain.linearRampToValueAtTime(0.9, ctx.currentTime + 4);
       reverb = ctx.createConvolver(); reverb.buffer = impulse(4.2, 2.6);
       wet = ctx.createGain(); wet.gain.value = 0.55;
       const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; reverb.connect(lp); lp.connect(wet); wet.connect(master);
@@ -260,6 +268,8 @@ export function createAudio() {
     svPan.positionX ? (svPan.positionX.setTargetAtTime(x, t, 0.08), svPan.positionZ.setTargetAtTime(z, t, 0.08)) : svPan.setPosition(x, 0.5, z);
     sv.gain.setTargetAtTime(Math.min(1, motion) * 1.3, t, 0.35);
   };
+  // 휩쓸릴수록 소리가 먹먹해진다 (0~1)
+  api.muffle = v => { if (ctx) mf.frequency.setTargetAtTime(20000 * Math.pow(0.02, v), ctx.currentTime, 0.6); };
   api.tension = v => { if (ctx) tension.gain.setTargetAtTime(v * 0.16, ctx.currentTime, 0.8); };
   // 짧은 무음
   api.duck = (sec = 1.4) => { if (!ctx) return; const t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(0.02, t, 0.08); master.gain.setTargetAtTime(0.9, t + sec, 0.9); };
