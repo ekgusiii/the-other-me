@@ -87,13 +87,13 @@ export function mountUI({ sub, needsStick = false, actKey = false, back = 'lab.h
   const actKeys = actKey ? ['KeyE', 'Enter'] : ['Space'];
   addEventListener('keydown', e => { if (actKeys.includes(e.code) && !e.repeat && actCb) actCb(); });
   $('act').addEventListener('pointerdown', () => actCb && actCb());
-  /* 점프: 스페이스 (터치: JUMP 버튼) / 달리기: Shift를 누르고 있는 동안 (터치: RUN 버튼) */
+  /* 점프: 스페이스 (터치: JUMP 버튼) / 달리기: X를 누르고 있는 동안 (터치: RUN 버튼) */
   let shiftDown = false, btnDown = false, jumpQ = false, started = false;
   addEventListener('keydown', e => {
     if (e.code === 'Space' && !e.repeat && started) jumpQ = true;
-    if (e.key === 'Shift') shiftDown = true;
+    if (e.code === 'KeyX') shiftDown = true;
   });
-  addEventListener('keyup', e => { if (e.key === 'Shift') shiftDown = false; });
+  addEventListener('keyup', e => { if (e.code === 'KeyX') shiftDown = false; });
   addEventListener('blur', () => { shiftDown = false; btnDown = false; $('run').classList.remove('down'); });
   $('jump').addEventListener('pointerdown', () => { if (started) jumpQ = true; });
   const runEl = $('run');

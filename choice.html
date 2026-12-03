@@ -16,7 +16,7 @@ import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, create
    - 함께 감: 걷거나 뛰면 그림자가 몸에 붙어 따라온다 ("함께 있어도 괜찮다.")
    - 멈춰 서 있으면: 그림자가 자연스럽게 몸에서 떨어져 나가 제 삶을 산다 ("나는 그림자가 아니다.")
    - 다시 움직이면 그림자가 걸어서 돌아와 곁에 붙는다
-   - SPACE: 점프 · SHIFT: 달리기
+   - SPACE: 점프 · X: 달리기
    ========================================================= */
 const ui = mountUI({ sub: '03 — CHOOSE DISTANCE', needsStick: true });
 const world = createWorld({ angle: 0.6, camDist: 9.5, camPitch: 0.58, camFov: 48 });
@@ -188,7 +188,7 @@ const fwd = new THREE.Vector3(), cold = new THREE.Color(1, 1, 1), hot = new THRE
 ui.onEnter(() => {
   entered = true; audio.start(); enterTime = performance.now() / 1000;
   setTimeout(() => ui.cap('03 &nbsp; CHOOSE DISTANCE'), 2200); setTimeout(() => ui.cap(null), 7500);
-  setTimeout(() => ui.hint((ui.isTouch ? '왼쪽 스틱 · 오른쪽 JUMP' : 'W A S D &nbsp;·&nbsp; SPACE 점프 &nbsp;·&nbsp; SHIFT 달리기') + ' &nbsp;·&nbsp; 걸어 보세요', 5500), 4500);
+  setTimeout(() => ui.hint((ui.isTouch ? '왼쪽 스틱 · 오른쪽 JUMP' : 'W A S D &nbsp;·&nbsp; SPACE 점프 &nbsp;·&nbsp; X 달리기') + ' &nbsp;·&nbsp; 걸어 보세요', 5500), 4500);
   setTimeout(() => { if (mode === 'together' && !shownSep) ui.hint('이제 멈춰 서 보세요', 6000); }, 22000);
 });
 

@@ -21,7 +21,7 @@ import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, create
    보조 현상  : 독립 · 반대로 · 앞질러 감 · 통과 · 멀리 머묾 · 여러 개로 갈라짐
    공간 탐색  : 멈춤의 구역(오래 머물면 그림자가 사라진다) · 유혹의 빛(서두르면 더 달라붙는다)
    캐릭터     : A~F가 관계의 상태에 따라 천천히 바뀐다
-   조작       : WASD 이동 · SPACE 점프 · SHIFT 달리기 · 드래그 시점  (터치: 스틱 / JUMP / RUN)
+   조작       : WASD 이동 · SPACE 점프 · X 달리기 · 드래그 시점  (터치: 스틱 / JUMP / RUN)
    ========================================================= */
 const ui = mountUI({ sub: 'I AM NOT MY SHADOW', needsStick: true, back: false });
 const world = createWorld({ angle: 0.62, camDist: 9.5, camPitch: 0.58, camFov: 48 });
@@ -554,7 +554,7 @@ let entered = false, enterTime = 0, last = performance.now() / 1000, headYaw = 0
 const fwd = new THREE.Vector3(), cold = new THREE.Color(1, 1, 1), hot = new THREE.Color(1, 0.93, 0.82);
 ui.onEnter(() => {
   entered = true; audio.start(); enterTime = performance.now() / 1000;
-  setTimeout(() => ui.hint((ui.isTouch ? '왼쪽 스틱 · JUMP · RUN' : 'W A S D &nbsp;·&nbsp; SPACE 점프 &nbsp;·&nbsp; SHIFT 달리기') + ' &nbsp;·&nbsp; 드래그로 시점', 6500), 4500);
+  setTimeout(() => ui.hint((ui.isTouch ? '왼쪽 스틱 · JUMP · RUN' : 'W A S D &nbsp;·&nbsp; SPACE 점프 &nbsp;·&nbsp; X 달리기') + ' &nbsp;·&nbsp; 드래그로 시점', 6500), 4500);
 });
 
 function frame() {
