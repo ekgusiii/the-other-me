@@ -34,8 +34,8 @@ addEventListener('keydown', e => { if (e.repeat) return; keys.add(norm(e)); if (
 addEventListener('keyup', e => keys.delete(norm(e)));
 addEventListener('blur', () => keys.clear());
 
-const H = { x: 0, z: 0, yaw: Math.PI * 0.9, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0 };
-const WALK = 2.3;
+const H = { x: 0, z: 0, yaw: Math.PI * 0.9, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0, run: 0 };
+const WALK = 2.3, RUN = 4.4;
 function updateHero(dt) {
   let ix = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + ui.stick.x;
   let iz = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0) + ui.stick.y;
@@ -43,12 +43,14 @@ function updateHero(dt) {
   const sy = Math.sin(world.cam.yaw), cy = Math.cos(world.cam.yaw);
   const wx = ix * cy + iz * sy, wz = -ix * sy + iz * cy;
   const k = 1 - Math.exp(-9 * dt);
-  H.vx += (wx * WALK - H.vx) * k; H.vz += (wz * WALK - H.vz) * k;
+  const want = (ui.running && len > 0.1) ? 1 : 0; H.run += (want - H.run) * (1 - Math.exp(-6 * dt));
+  const max = WALK + (RUN - WALK) * H.run;
+  H.vx += (wx * max - H.vx) * k; H.vz += (wz * max - H.vz) * k;
   H.x += H.vx * dt; H.z += H.vz * dt;
   H.speed = Math.hypot(H.vx, H.vz);
   if (H.speed > 0.15) H.yaw += wrapAngle(Math.atan2(H.vx, H.vz) - H.yaw) * (1 - Math.exp(-9 * dt));
-  const pp = H.phase; H.phase += H.speed * dt * 3.3;
-  H.amp += (Math.min(1, H.speed / WALK) - H.amp) * (1 - Math.exp(-8 * dt)); H.t += dt;
+  const pp = H.phase; H.phase += H.speed * dt * (3.3 - 0.9 * H.run);
+  H.amp += (Math.min(1, H.speed / max) - H.amp) * (1 - Math.exp(-8 * dt)); H.t += dt;
   if (H.speed > 0.4 && Math.floor(H.phase / Math.PI) !== Math.floor(pp / Math.PI)) audio.step(H.x, H.z, Math.floor(H.phase / Math.PI) % 2, 1, 'hero');
 }
 const hist = new PoseHistory(6);
@@ -136,7 +138,7 @@ function frame() {
   if (entered && el > 4) updateShadow(dt, now);
 
   // 몸: 그림자를 시선으로 따라가고, 다가올수록 몸이 살짝 물러난다. 옆에 머물면 다시 편안해진다.
-  const hp = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t };
+  const hp = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t, run: H.run };
   hist.push(now, hp);
   const gd = Math.hypot(G.x - H.x, G.z - H.z);
   const tracking = mode === 'approach' || (mode === 'settle' && settleT < 3);

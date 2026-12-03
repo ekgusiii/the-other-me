@@ -58,16 +58,18 @@ const keys = new Set();
 const norm = e => ({ ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' }[e.key] || e.key.toLowerCase());
 addEventListener('keydown', e => { if (e.repeat) return; keys.add(norm(e)); });
 addEventListener('keyup', e => keys.delete(norm(e)));
-const H = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0, sit: 0 };
+const H = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0, sit: 0, run: 0 };
 function update(dt) {
   const ix0 = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + ui.stick.x, iz0 = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0) + ui.stick.y;
   const mv = sitting ? 0 : 1, len = Math.hypot(ix0, iz0), ix = len > 1 ? ix0 / len : ix0, iz = len > 1 ? iz0 / len : iz0;
   const sy = Math.sin(world.cam.yaw), cy = Math.cos(world.cam.yaw), k = 1 - Math.exp(-9 * dt);
-  H.vx += ((ix * cy + iz * sy) * 2.0 * mv - H.vx) * k; H.vz += ((-ix * sy + iz * cy) * 2.0 * mv - H.vz) * k;
+  const want = (ui.running && len > 0.1 && !sitting) ? 1 : 0; H.run += (want - H.run) * (1 - Math.exp(-6 * dt));
+  const max = 2.0 + 2.2 * H.run;
+  H.vx += ((ix * cy + iz * sy) * max * mv - H.vx) * k; H.vz += ((-ix * sy + iz * cy) * max * mv - H.vz) * k;
   H.x += H.vx * dt; H.z += H.vz * dt; H.speed = Math.hypot(H.vx, H.vz);
   if (H.speed > 0.15) H.yaw += wrapAngle(Math.atan2(H.vx, H.vz) - H.yaw) * (1 - Math.exp(-9 * dt));
-  const pp = H.phase; H.phase += H.speed * dt * 3.3; H.t += dt;
-  H.amp += (Math.min(1, H.speed / 2) - H.amp) * (1 - Math.exp(-8 * dt));
+  const pp = H.phase; H.phase += H.speed * dt * (3.3 - 0.9 * H.run); H.t += dt;
+  H.amp += (Math.min(1, H.speed / max) - H.amp) * (1 - Math.exp(-8 * dt));
   H.sit += ((sitting ? 1 : 0) - H.sit) * (1 - Math.exp(-3 * dt));
   if (H.speed > 0.4 && Math.floor(H.phase / Math.PI) !== Math.floor(pp / Math.PI)) audio.step(H.x, H.z, Math.floor(H.phase / Math.PI) % 2);
 }
@@ -77,14 +79,14 @@ ui.onEnter(() => { entered = true; audio.start(); t0 = performance.now() / 1000;
 (function frame() {
   const now = performance.now() / 1000, dt = Math.min(0.05, now - last); last = now;
   if (entered) update(dt);
-  const pose = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t, sit: H.sit };
+  const pose = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t, sit: H.sit, run: H.run };
   hero.apply(pose); ghost.apply(pose);
   world.updateCamera(dt, H.x, H.z, 4); world.updateLight(dt, H.x, H.z, 1.4);
   world.spot.intensity = world.cfg.intensity * (entered ? lightOn(now - t0) : 0);
   world.camera.getWorldDirection(fwd); audio.listener(world.camera.position, fwd);
   world.render(); requestAnimationFrame(frame);
 })();
-window.__ome = { setBody, setShadow, hero, ghost, world };
+window.__ome = { H, setBody, setShadow, hero, ghost, world };
 </script>
 </body>
 </html>

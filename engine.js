@@ -33,11 +33,14 @@ const CSS = `
   #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,.22); }
   #act { position: fixed; right: calc(34px + env(safe-area-inset-right)); bottom: calc(52px + env(safe-area-inset-bottom)); min-width: 92px; padding: 0 18px; height: 64px; border-radius: 32px; box-sizing: border-box; border: 1px solid rgba(255,255,255,.22); display: none; align-items: center; justify-content: center; font-size: 11px; letter-spacing: .2em; color: rgba(255,255,255,.7); touch-action: none; z-index: 6; opacity: 0; transition: opacity 1.2s; }
   #act.on { opacity: .75; } #act:active { background: rgba(255,255,255,.18); }
-  body.touch #stick { display: block; } body.touch #act { display: flex; }
+  #act.hi { bottom: calc(132px + env(safe-area-inset-bottom)); }
+  #run { position: fixed; right: calc(34px + env(safe-area-inset-right)); bottom: calc(52px + env(safe-area-inset-bottom)); width: 64px; height: 64px; border-radius: 50%; box-sizing: border-box; border: 1px solid rgba(255,255,255,.22); display: none; align-items: center; justify-content: center; font-size: 10px; letter-spacing: .18em; color: rgba(255,255,255,.7); touch-action: none; z-index: 6; opacity: .5; user-select: none; -webkit-user-select: none; }
+  #run.down { background: rgba(255,255,255,.18); opacity: .85; }
+  body.touch #stick { display: block; } body.touch #act, body.touch #run { display: flex; }
   body.touch .cap { bottom: auto; top: calc(24px + env(safe-area-inset-top)); left: 64px; }
 `;
 
-export function mountUI({ sub, needsStick = false }) {
+export function mountUI({ sub, needsStick = false, actKey = false }) {
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   document.head.insertAdjacentHTML('beforeend',
     '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">' +
@@ -47,7 +50,7 @@ export function mountUI({ sub, needsStick = false }) {
     <canvas id="view"></canvas><div id="vignette"></div><div id="dark"></div><div id="grain"></div>
     <a id="back" href="./">‹</a>
     <div id="cap" class="cap"></div><div id="say"></div><div id="hint"></div>
-    <div id="stick"><i></i></div><div id="act"></div>
+    <div id="stick"><i></i></div><div id="act"></div><div id="run">RUN</div>
     <div id="intro"><h1>THE OTHER ME</h1><div class="s">${sub}</div><div class="h">헤드폰을 착용하고, 화면을 클릭하세요</div></div>`);
 
   const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1;
@@ -80,10 +83,22 @@ export function mountUI({ sub, needsStick = false }) {
   }
 
   let actCb = null;
-  addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && actCb) actCb(); });
+  const actKeys = actKey ? ['KeyE', 'Enter'] : ['Space'];
+  if (actKey) $('act').classList.add('hi');
+  addEventListener('keydown', e => { if (actKeys.includes(e.code) && !e.repeat && actCb) actCb(); });
   $('act').addEventListener('pointerdown', () => actCb && actCb());
+  /* 달리기: 스페이스를 누르고 있는 동안 (터치: RUN 버튼) */
+  let spaceDown = false, btnDown = false;
+  addEventListener('keydown', e => { if (e.code === 'Space') spaceDown = true; });
+  addEventListener('keyup', e => { if (e.code === 'Space') spaceDown = false; });
+  addEventListener('blur', () => { spaceDown = false; btnDown = false; $('run').classList.remove('down'); });
+  const runEl = $('run');
+  runEl.addEventListener('pointerdown', e => { btnDown = true; runEl.setPointerCapture(e.pointerId); runEl.classList.add('down'); });
+  const runEnd = () => { btnDown = false; runEl.classList.remove('down'); };
+  runEl.addEventListener('pointerup', runEnd); runEl.addEventListener('pointercancel', runEnd);
   return {
     isTouch, stick,
+    get running() { return spaceDown || btnDown; },
     onAct(cb) { actCb = cb; },
     setAct(label) { const el = $('act'); if (label) { el.textContent = label; el.classList.add('on'); } else el.classList.remove('on'); },
     cap: (t, ms) => flash($('cap'), t, ms),
