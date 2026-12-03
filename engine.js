@@ -114,7 +114,7 @@ function noiseTexture(size, base, amp, seed = 1) {
 export function createWorld(o = {}) {
   const cfg = {
     lightOffset: new THREE.Vector3(3.5, 6.0, 8.0), angle: 0.5, penumbra: 1, intensity: 1300,
-    camDist: 9, camPitch: 0.55, camFov: 48, camYaw: 0, ...o,
+    camDist: 9, camPitch: 0.55, camFov: 48, camYaw: 0, floorColor: 0x858585, ...o,
   };
   const touch = matchMedia('(pointer: coarse)').matches;
   const canvas = document.getElementById('view');
@@ -132,7 +132,7 @@ export function createWorld(o = {}) {
 
   const floorTex = noiseTexture(256, 205, 26, 7); floorTex.colorSpace = THREE.SRGBColorSpace;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400),
-    new THREE.MeshStandardMaterial({ color: 0xa4a4a4, map: floorTex, bumpMap: noiseTexture(256, 128, 255, 11), bumpScale: 0.22, roughness: 0.96 }));
+    new THREE.MeshStandardMaterial({ color: cfg.floorColor, map: floorTex, bumpMap: noiseTexture(256, 128, 255, 11), bumpScale: 0.22, roughness: 0.96 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 
   scene.add(new THREE.AmbientLight(0xffffff, 0.012));
@@ -153,7 +153,7 @@ export function createWorld(o = {}) {
     const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY;
     cam.yaw -= dx * 0.006; cam.pitch = THREE.MathUtils.clamp(cam.pitch + dy * 0.004, 0.12, 1.25);
   });
-  canvas.addEventListener('wheel', e => { cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.006, 5.5, 18); e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('wheel', e => { cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.006, 2.6, 18); e.preventDefault(); }, { passive: false });
   const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   addEventListener('resize', resize); resize();
 
@@ -184,85 +184,10 @@ export function lightOn(t) {
   return Math.min(1, 0.55 + (u - 0.75) * 1.6);
 }
 
-/* =========================================================
-   Figure — 얼굴 없는 익명의 사람 형태
-   pose: { x, z, yaw, phase, amp, t, run, sit, armsUp, lean, headYaw, headTilt }
-   ========================================================= */
-function limb(radius, length, mat, parent) {
-  const g = new THREE.CapsuleGeometry(radius, Math.max(0.001, length - radius * 2), 6, 14);
-  g.translate(0, -length / 2, 0);
-  const m = new THREE.Mesh(g, mat); parent.add(m); return m;
-}
-const mix = (a, b, t) => a + (b - a) * t;
+export { Figure, STYLES } from './figure.js';
 
-export class Figure {
-  constructor(M) {
-    this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
-    this.pelvis = new THREE.Group(); this.pelvis.position.y = 0.93; this.body.add(this.pelvis);
-    const hip = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.1, 6, 14), M); hip.rotation.z = Math.PI / 2; this.pelvis.add(hip);
-    this.torso = new THREE.Group(); this.pelvis.add(this.torso);
-    const chest = new THREE.Mesh(new THREE.CapsuleGeometry(0.165, 0.3, 8, 16), M);
-    chest.position.y = 0.3; chest.scale.set(1.12, 1, 0.78); this.torso.add(chest);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.1, 10), M); neck.position.y = 0.58; this.torso.add(neck);
-    this.head = new THREE.Group(); this.head.position.y = 0.7; this.torso.add(this.head);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.105, 24, 18), M); skull.scale.set(0.92, 1.12, 1); skull.position.y = 0.04; this.head.add(skull);
-    const arm = side => {
-      const sh = new THREE.Group(); sh.position.set(0.225 * side, 0.52, 0); this.torso.add(sh);
-      limb(0.052, 0.3, M, sh);
-      const el = new THREE.Group(); el.position.y = -0.3; sh.add(el); limb(0.044, 0.28, M, el);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), M); hand.scale.set(0.8, 1.2, 0.7); hand.position.y = -0.31; el.add(hand);
-      return { sh, el };
-    };
-    this.armL = arm(-1); this.armR = arm(1);
-    const leg = side => {
-      const hp = new THREE.Group(); hp.position.set(0.095 * side, -0.02, 0); this.pelvis.add(hp); limb(0.075, 0.45, M, hp);
-      const kn = new THREE.Group(); kn.position.y = -0.45; hp.add(kn); limb(0.058, 0.43, M, kn);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.06, 0.24), M); foot.geometry.translate(0, 0, 0.05); foot.position.y = -0.45; kn.add(foot);
-      return { hp, kn };
-    };
-    this.legL = leg(-1); this.legR = leg(1);
-  }
-
-  setShadowOnly() { this.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } }); return this; }
-  setVisibleBody() { this.root.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } }); return this; }
-
-  apply(p, scale = 1, offset = null) {
-    const r = this.root;
-    r.position.set(p.x, 0, p.z); if (offset) r.position.add(offset);
-    r.rotation.y = p.yaw;
-    if (typeof scale === 'number') r.scale.setScalar(scale); else r.scale.copy(scale);
-
-    const s = Math.sin(p.phase), c = Math.cos(p.phase), a = p.amp, R = p.run || 0, S = p.sit || 0, U = p.armsUp || 0;
-    const breath = Math.sin(p.t * 1.6) * 0.006 * (1 - a);
-    const w = 1 - S;
-
-    this.body.position.y = Math.abs(c) * (0.028 + 0.035 * R) * a * w;
-    this.pelvis.position.y = 0.93 - 0.33 * S;
-    this.pelvis.rotation.y = s * (0.12 + 0.08 * R) * a * w;
-    this.torso.rotation.y = -s * (0.16 + 0.1 * R) * a * w;
-    this.torso.rotation.x = ((0.07 + 0.2 * R) * a + breath * 2) * w + 0.28 * S + (p.lean || 0);
-    this.torso.scale.y = 1 + breath;
-    this.head.rotation.x = -0.05 * a + Math.sin(p.t * 0.7) * 0.015 - 0.2 * S * 0.5;
-    this.head.rotation.y = p.headYaw || 0;
-    this.head.rotation.z = p.headTilt || 0;
-
-    const swing = (0.62 + 0.5 * R) * a, kneeAmt = (0.95 + 0.75 * R) * a;
-    this.legL.hp.rotation.x = mix( s * swing, -1.22, S);
-    this.legR.hp.rotation.x = mix(-s * swing, -1.28, S);
-    this.legL.kn.rotation.x = mix(Math.max(0, -Math.cos(p.phase + 0.5)) * kneeAmt + 0.02, 1.62, S);
-    this.legR.kn.rotation.x = mix(Math.max(0,  Math.cos(p.phase + 0.5)) * kneeAmt + 0.02, 1.7, S);
-
-    const as = (0.5 + 0.4 * R) * a, elb = -0.18 - 0.95 * R;
-    let lx = mix(-s * as - 0.04, -0.85, S), rx = mix(s * as - 0.04, -0.85, S);
-    let le = mix(elb - Math.max(0,  s) * 0.5 * a - 0.1 * (1 - a), -1.05, S);
-    let re = mix(elb - Math.max(0, -s) * 0.5 * a - 0.1 * (1 - a), -1.05, S);
-    this.armL.sh.rotation.x = mix(lx, -3.05, U); this.armR.sh.rotation.x = mix(rx, -3.05, U);
-    this.armL.el.rotation.x = mix(le, -0.1, U);  this.armR.el.rotation.x = mix(re, -0.1, U);
-    this.armL.sh.rotation.z = mix( 0.05, 0.25, U); this.armR.sh.rotation.z = mix(-0.05, -0.25, U);
-  }
-}
-
-export const darkMat = () => new THREE.MeshStandardMaterial({ color: 0x0d0d0f, roughness: 0.62 });
+export const darkMat = () => new THREE.MeshStandardMaterial({ color: 0xe4e4e4 });   // (호환용) 실제 모습은 Figure의 스타일이 정한다
+export const styleFromURL = () => { const q = new URLSearchParams(location.search); return { hero: (q.get('hero') || 'A').toUpperCase(), shadow: (q.get('shadow') || 'A').toUpperCase() }; };
 export const ghostMat = () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 /* =========================================================

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>THE OTHER ME — Character A~F</title>
+<style>
+  #panel { position: fixed; top: calc(16px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 8; display: flex; flex-direction: column; gap: 8px; align-items: center;
+    font-size: 11px; letter-spacing: .2em; color: #8a8a8a; background: rgba(0,0,0,.35); padding: 12px 16px; border-radius: 10px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #panel .row { display: flex; align-items: center; gap: 4px; }
+  #panel .lab { width: 54px; text-align: right; margin-right: 8px; color: #666; }
+  #panel button { all: unset; cursor: pointer; padding: 7px 11px; color: #777; border-bottom: 1px solid transparent; letter-spacing: .15em; }
+  #panel button.on { color: #fff; border-bottom-color: #fff; }
+  #panel button.opt { color: #8a8a8a; border: 1px solid rgba(255,255,255,.18); border-radius: 14px; padding: 6px 12px; }
+  #panel button.opt.on { color: #000; background: #ddd; border-color: #ddd; }
+  #names { color: #bbb; letter-spacing: .25em; font-size: 11px; }
+  body.touch #panel { top: calc(60px + env(safe-area-inset-top)); }
+  @media (max-width: 560px) { #panel { width: calc(100% - 24px); box-sizing: border-box; } #panel .lab { width: 40px; margin-right: 2px; } #panel button { padding: 7px 7px; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<script type="module">
+import { THREE, mountUI, createWorld, lightOn, Figure, ghostMat, STYLES, createAudio, wrapAngle, darkMat } from './engine.js';
+
+/* 캐릭터 A~F 테스트: 몸과 그림자를 각각 다른 상태로 바꿔 본다 */
+const ui = mountUI({ sub: 'CHARACTER — A ~ F', needsStick: true });
+const world = createWorld({ angle: 0.5, camDist: 5.6, camPitch: 0.32, camFov: 42 });
+const audio = createAudio();
+const { scene } = world;
+
+const hero = new Figure(darkMat()).setVisibleBody(); scene.add(hero.root);
+const ghost = new Figure(ghostMat()).setShadowOnly(); scene.add(ghost.root);
+
+// 패널
+const KEYS = Object.keys(STYLES);
+document.body.insertAdjacentHTML('beforeend', `<div id="panel">
+  <div class="row"><span class="lab">몸</span>${KEYS.map(k => `<button data-b="${k}" title="${STYLES[k]}">${k}</button>`).join('')}</div>
+  <div class="row"><span class="lab">그림자</span>${KEYS.map(k => `<button data-s="${k}" title="${STYLES[k]}">${k}</button>`).join('')}</div>
+  <div class="row"><button class="opt" id="link">같이 바꾸기</button><button class="opt" id="sit">앉기</button><button class="opt" id="floor">바닥 어둡게</button></div>
+  <div id="names"></div></div>`);
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+let linked = false, sitting = false, floorDark = false, bodyKey = 'A', shadowKey = 'A';
+const names = () => { $('#names').textContent = `몸 ${bodyKey} ${STYLES[bodyKey]}   ·   그림자 ${shadowKey} ${STYLES[shadowKey]}`; $$('[data-b]').forEach(b => b.classList.toggle('on', b.dataset.b === bodyKey)); $$('[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === shadowKey)); };
+function setBody(k) { bodyKey = k; hero.setStyle(k); if (linked) setShadow(k, true); names(); }
+function setShadow(k, fromLink) { shadowKey = k; ghost.setStyle(k, true); if (!fromLink) names(); }
+$$('[data-b]').forEach(b => b.onclick = () => setBody(b.dataset.b));
+$$('[data-s]').forEach(b => b.onclick = () => { setShadow(b.dataset.s); });
+$('#link').onclick = e => { linked = !linked; e.target.classList.toggle('on', linked); if (linked) setShadow(bodyKey); names(); };
+$('#sit').onclick = e => { sitting = !sitting; e.target.classList.toggle('on', sitting); e.target.textContent = sitting ? '서기' : '앉기'; };
+$('#floor').onclick = e => { floorDark = !floorDark; world.floor.material.color.set(floorDark ? 0x3c3c3c : 0x858585); e.target.classList.toggle('on', floorDark); e.target.textContent = floorDark ? '바닥 밝게' : '바닥 어둡게'; };
+addEventListener('keydown', e => { const n = '123456'.indexOf(e.key); if (n >= 0) setBody(KEYS[n]); const q = 'qwerty'.indexOf(e.key.toLowerCase()); if (q >= 0 && !e.metaKey && !e.ctrlKey) setShadow(KEYS[q]); });
+names();
+
+/* 이동 */
+const keys = new Set();
+const norm = e => ({ ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' }[e.key] || e.key.toLowerCase());
+addEventListener('keydown', e => { if (e.repeat) return; keys.add(norm(e)); });
+addEventListener('keyup', e => keys.delete(norm(e)));
+const H = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0, sit: 0 };
+function update(dt) {
+  const ix0 = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + ui.stick.x, iz0 = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0) + ui.stick.y;
+  const mv = sitting ? 0 : 1, len = Math.hypot(ix0, iz0), ix = len > 1 ? ix0 / len : ix0, iz = len > 1 ? iz0 / len : iz0;
+  const sy = Math.sin(world.cam.yaw), cy = Math.cos(world.cam.yaw), k = 1 - Math.exp(-9 * dt);
+  H.vx += ((ix * cy + iz * sy) * 2.0 * mv - H.vx) * k; H.vz += ((-ix * sy + iz * cy) * 2.0 * mv - H.vz) * k;
+  H.x += H.vx * dt; H.z += H.vz * dt; H.speed = Math.hypot(H.vx, H.vz);
+  if (H.speed > 0.15) H.yaw += wrapAngle(Math.atan2(H.vx, H.vz) - H.yaw) * (1 - Math.exp(-9 * dt));
+  const pp = H.phase; H.phase += H.speed * dt * 3.3; H.t += dt;
+  H.amp += (Math.min(1, H.speed / 2) - H.amp) * (1 - Math.exp(-8 * dt));
+  H.sit += ((sitting ? 1 : 0) - H.sit) * (1 - Math.exp(-3 * dt));
+  if (H.speed > 0.4 && Math.floor(H.phase / Math.PI) !== Math.floor(pp / Math.PI)) audio.step(H.x, H.z, Math.floor(H.phase / Math.PI) % 2);
+}
+
+let entered = false, t0 = 0, last = performance.now() / 1000; const fwd = new THREE.Vector3();
+ui.onEnter(() => { entered = true; audio.start(); t0 = performance.now() / 1000; setTimeout(() => ui.hint((ui.isTouch ? '스틱' : 'W A S D') + ' 걷기 &nbsp;·&nbsp; 1~6 몸 &nbsp;·&nbsp; Q~Y 그림자', 6000), 3500); });
+(function frame() {
+  const now = performance.now() / 1000, dt = Math.min(0.05, now - last); last = now;
+  if (entered) update(dt);
+  const pose = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t, sit: H.sit };
+  hero.apply(pose); ghost.apply(pose);
+  world.updateCamera(dt, H.x, H.z, 4); world.updateLight(dt, H.x, H.z, 1.4);
+  world.spot.intensity = world.cfg.intensity * (entered ? lightOn(now - t0) : 0);
+  world.camera.getWorldDirection(fwd); audio.listener(world.camera.position, fwd);
+  world.render(); requestAnimationFrame(frame);
+})();
+window.__ome = { setBody, setShadow, hero, ghost, world };
+</script>
+</body>
+</html>

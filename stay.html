@@ -9,7 +9,7 @@
 </head>
 <body>
 <script type="module">
-import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, createAudio, PoseHistory, wrapAngle } from './engine.js';
+import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, createAudio, PoseHistory, wrapAngle, styleFromURL } from './engine.js';
 
 /* =========================================================
    02. 그림자가 다가오기 — 불편한 감정을 반드시 없애거나 피할 필요는 없다
@@ -25,6 +25,7 @@ const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
 const hero = new Figure(darkMat()).setVisibleBody(); scene.add(hero.root);
 const ghost = new Figure(ghostMat()).setShadowOnly(); scene.add(ghost.root);
+const ST = styleFromURL(); hero.setStyle(ST.hero, true); ghost.setStyle(ST.shadow, true);   // ?hero=A&shadow=F
 
 /* ---------- 입력 (도망칠 수 있다) ---------- */
 const keys = new Set();

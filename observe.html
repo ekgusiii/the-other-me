@@ -9,7 +9,7 @@
 </head>
 <body>
 <script type="module">
-import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, createAudio, wrapAngle } from './engine.js';
+import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, createAudio, wrapAngle, styleFromURL } from './engine.js';
 
 /* =========================================================
    01. 그림자 관찰하기 — 반응하지 않고 바라보는 것만으로 충분하다
@@ -24,6 +24,7 @@ const clamp = THREE.MathUtils.clamp;
 const HERO_YAW = Math.PI * 0.85;
 const hero = new Figure(darkMat()).setVisibleBody(); scene.add(hero.root);
 const ghost = new Figure(ghostMat()).setShadowOnly(); scene.add(ghost.root);
+const ST = styleFromURL(); hero.setStyle(ST.hero, true); ghost.setStyle(ST.shadow, true);   // ?hero=A&shadow=F
 
 /* ---------- 그림자의 상태 (몸과 완전히 별개) ---------- */
 const G = { x: 0, z: 0, yaw: HERO_YAW, phase: 0, amp: 0, t: 0, sit: 1, armsUp: 0, lean: 0, headTilt: 0, headYaw: 0 };

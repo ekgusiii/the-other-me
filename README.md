@@ -5,6 +5,10 @@
 - `observe.html` 01 그림자 관찰하기 — 앉아서 그림자의 변화를 바라본다
 - `stay.html` 02 그림자가 다가오기 — 도망치거나, 가만히 기다린다
 - `stage01.html` STAGE 01 — 걸어 다니는 기본 버전
+- `character.html` 캐릭터 A~F 테스트 (몸 · 그림자를 따로 전환)
+- `figure.js` 하나의 캐릭터 + 여섯 가지 겉모습
 - `engine.js` 공통 (씬 · 조명 · Figure · 오디오)
 
 그림자는 보이지 않는 분신(ghost)이 드리운다 → 몸과 별개로 위치 · 크기 · 자세 · 방향을 제어.
+
+`observe.html` · `stay.html`은 `?hero=C&shadow=F` 처럼 몸 · 그림자 상태를 URL로 고를 수 있다.
