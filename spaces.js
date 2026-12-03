@@ -8,12 +8,13 @@
    core   거대한 구조물   — 바닥의 선들이 움직임에 물결치고, 중앙의 작은 구가 다가갈수록 깨어난다
    office 안개 낀 사무실  — 하나의 공간이 정전·기둥·복도·서 있는 것으로 바뀌었다 돌아온다 (카메라 고정)
    ink    먹 삽화의 방    — 흑백 삽화 여섯 장면(거울·그림자 리본·거대한 등·계단·문 안의 문·절벽)이 차례로 넘어간다
+   slit   틈의 방(6번)    — 갇힌 하얀 방, 바닥 틈 너머로 발만 보이는 그림자들의 소음 공세 · 가만히 버티면 한순간에 멈추고 소리가 사라진다
    (void  비어 있는 공간  — index.html의 기본 공간)
 
    모든 공간은 같은 좌표계와 같은 스포트라이트를 쓴다. 한 번에 하나만 보인다.
    ========================================================= */
-export function createSpaces(THREE, scene, world, Figure) {
-  const clamp = THREE.MathUtils.clamp, rnd = (a, b) => a + Math.random() * (b - a);
+export function createSpaces(THREE, scene, world, Figure, audio) {
+  const clamp = THREE.MathUtils.clamp, rnd = (a, b) => a + Math.random() * (b - a), lerp = (a, b, t) => a + (b - a) * t;
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const ambient = scene.children.find(o => o.isAmbientLight);
   const fog = scene.fog;
@@ -444,6 +445,78 @@ export function createSpaces(THREE, scene, world, Figure) {
     }
   };
 
+
+  /* ---------- 틈의 방 (6번): 소음 공세 → 정지 ---------- */
+  const slit = { group: new THREE.Group(), t: 0, L: 0, state: 'press', frozenT: 0, stepT: 0, gap: 1.0, done: false, W: [], zWall: -10, active: false };
+  slit.group.visible = false; scene.add(slit.group);
+  {
+    const G = slit.group, WH = 0xeeeeee;
+    const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, ...o });
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(12, 22), M(0xf4f4f4, { roughness: 0.5 })); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0, 0); fl.receiveShadow = true; G.add(fl);
+    const ce = new THREE.Mesh(new THREE.PlaneGeometry(12, 22), M(WH, { side: THREE.DoubleSide })); ce.rotation.x = Math.PI / 2; ce.position.set(0, 7.5, 0); G.add(ce);
+    for (const x of [-6, 6]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(22, 7.5), M(WH, { side: THREE.DoubleSide })); w.rotation.y = Math.PI / 2; w.position.set(x, 3.75, 0); w.receiveShadow = true; G.add(w); }
+    const bw = new THREE.Mesh(new THREE.PlaneGeometry(12, 7.5), M(WH, { side: THREE.DoubleSide })); bw.position.set(0, 3.75, 10.5); G.add(bw);
+    // 떠 있는 벽 (아래에 틈이 있다)
+    slit.wall = new THREE.Mesh(new THREE.BoxGeometry(12.2, 8, 0.4), M(0xe6e6e6)); slit.wall.position.set(0, slit.gap + 4, slit.zWall); slit.wall.receiveShadow = true; G.add(slit.wall);
+    // 틈 너머의 눈부신 바닥
+    const far = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), new THREE.MeshBasicMaterial({ color: 0xffffff })); far.rotation.x = -Math.PI / 2; far.position.set(0, 0.001, slit.zWall - 31); G.add(far);
+    // 발들: 신발 + 정강이. 번짐은 반투명한 잔상 두 겹으로
+    const shoe = new THREE.BoxGeometry(0.32, 0.09, 0.12), heel = new THREE.BoxGeometry(0.1, 0.15, 0.1), shin = new THREE.CylinderGeometry(0.04, 0.05, 1.1, 8);
+    const mats = [0, 1, 2].map(i => new THREE.MeshBasicMaterial({ color: 0x050505, transparent: i > 0, opacity: i === 0 ? 1 : i === 1 ? 0.3 : 0.14, depthWrite: i === 0 }));
+    const mkFoot = () => {
+      const copies = mats.map(m => { const g = new THREE.Group(); const a = new THREE.Mesh(shoe, m), b = new THREE.Mesh(heel, m), c = new THREE.Mesh(shin, m); a.position.y = 0.045; b.position.set(-0.09, 0.13, 0); c.position.set(-0.09, 0.66, 0); g.add(a, b, c); G.add(g); return g; });
+      return copies;
+    };
+    for (let i = 0; i < 18; i++) slit.W.push({ x: 0, z: 0, dir: 1, sp: 1, ph: 0, st: 0.5, feet: [mkFoot(), mkFoot()], on: true });
+  }
+  slit.seed = function () {
+    this.W.forEach((w, i) => { w.dir = Math.random() < 0.5 ? -1 : 1; w.sp = rnd(1.1, 3.4); w.x = rnd(-10, 10); w.z = this.zWall - rnd(1.2, 4.2); w.ph = rnd(0, 6.28); w.st = rnd(0.35, 0.62); });
+  };
+  slit.drawFeet = function (frozen) {
+    for (const w of this.W) for (let f = 0; f < 2; f++) {
+      const ph = w.ph + f * Math.PI, lift = frozen ? 0 : Math.max(0, Math.cos(ph)) * 0.1, fx = frozen ? w.x + (f ? 0.14 : -0.14) : w.x + Math.sin(ph) * w.st * 0.5 * w.dir;
+      const zz = frozen ? w.z : w.z + (f ? 0.12 : -0.12);
+      w.feet[f].forEach((g, k) => {
+        const trail = frozen ? 0 : -w.dir * w.sp * 0.07 * k;
+        g.visible = !frozen || k === 0; g.position.set(fx + trail, lift, zz);
+        g.rotation.y = frozen ? -Math.PI / 2 : (w.dir > 0 ? 0 : Math.PI);
+        g.rotation.z = frozen ? 0 : -w.dir * 0.05 * Math.sin(ph);
+      });
+    }
+  };
+  slit.enter = function () {
+    this.active = true; this.t = 0; this.L = 0; this.state = 'press'; this.frozenT = 0; this.stepT = 0; this.gap = 1.0; this.done = false; this.seed(); this.drawFeet(false);
+    this.wall.position.y = this.gap + 4;
+  };
+  slit.leave = function () { if (!this.active) return; this.active = false; if (audio) { audio.crowd(0, 0.05); audio.hush(1, 0.3); } };
+  slit.freeze = function () {
+    this.state = 'frozen'; this.frozenT = 0; this.L = 0;
+    if (audio) { audio.crowd(0, 0.03); audio.thud(); audio.hush(0.3, 0.9); }                // 뚝 — 소리가 끊긴다
+    this.drawFeet(true);
+  };
+  slit.update = function (dt, st) {
+    this.t += dt; const H = st.H, k = 1 - Math.exp(-1.2 * dt), sm = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+    if (this.state === 'press') {
+      const tgt = clamp(0.32 + 0.68 * sm(this.t / 35) + clamp(H.speed / 4, 0, 1) * 0.18, 0, 1);
+      this.L += (tgt - this.L) * k;
+      for (const w of this.W) {
+        w.x += w.dir * w.sp * (0.7 + 0.8 * this.L) * dt; w.ph += w.sp * dt * 4.2 * (0.7 + 0.6 * this.L);
+        if (w.x > 10) { w.x = -10; w.dir = 1; w.sp = rnd(1.1, 3.4); } else if (w.x < -10) { w.x = 10; w.dir = -1; w.sp = rnd(1.1, 3.4); }
+      }
+      this.drawFeet(false);
+      if (audio) {
+        audio.crowd(this.L, 0.4);
+        this.stepT -= dt;
+        if (this.stepT <= 0) { this.stepT = lerp(0.6, 0.09, this.L) * rnd(0.6, 1.3); const w = this.W[Math.floor(Math.random() * this.W.length)]; audio.step(clamp(w.x, -9, 9), this.zWall - 2, Math.random() < 0.5 ? 0 : 1, 0.5 + this.L * 0.9, 'shadow'); }
+      }
+      if (this.t > 25 && st.still > 8) this.freeze();                                        // 충분히 버티고 가만히 있으면 모두 멈춘다
+    } else {
+      this.frozenT += dt;
+      this.gap = 1.0 + 0.9 * sm(this.frozenT / 12); this.wall.position.y = this.gap + 4;       // 정적 속에서 틈이 천천히 열린다
+      if (this.frozenT > 16) { this.done = true; }
+    }
+  };
+
   /* ---------- 공간 전환 (보이기 · 안개 · 환경광) ---------- */
   const SET = {
     void:  { fog: [20, 64], amb: 0.012, floor: true,  floorColor: 0x858585 },
@@ -452,14 +525,17 @@ export function createSpaces(THREE, scene, world, Figure) {
     core:  { fog: [9, 50],  amb: 0.01,  floor: false },
     office: { fog: [10, 125], amb: 0.9, floor: false },
     ink: { fog: [16, 52], amb: 0.1, floor: false },
+    slit: { fog: [26, 80], amb: 0.7, floor: false },
   };
   function apply(id) {
     const c = SET[id];
-    hall.group.visible = id === 'hall'; cubes.group.visible = id === 'cubes'; core.group.visible = id === 'core'; office.group.visible = id === 'office'; ink.group.visible = id === 'ink';
+    hall.group.visible = id === 'hall'; cubes.group.visible = id === 'cubes'; core.group.visible = id === 'core'; office.group.visible = id === 'office'; ink.group.visible = id === 'ink'; slit.group.visible = id === 'slit';
     const flat = id === 'ink' || id === 'cubes'; world.renderer.toneMapping = flat ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
     world.cfg.intensity = id === 'ink' ? 70 : id === 'cubes' ? 700 : I0; world.spot.angle = id === 'ink' ? 1.15 : id === 'cubes' ? 1.2 : A0;
     if (id !== 'ink') ink.S.forEach(g => { const u = g.userData; if (u) for (const key of ['m', 'a', 'b']) if (u[key]) u[key].root.visible = false; });
-    if (id !== 'office') { fog.color.setHex(0); scene.background.setHex(0); office.figs.forEach(g => { g.f.root.visible = false; g.on = false; }); }
+    if (id === 'slit') { fog.color.setHex(0xffffff); scene.background.setHex(0xffffff); }
+    else if (id !== 'office') { fog.color.setHex(0); scene.background.setHex(0); office.figs.forEach(g => { g.f.root.visible = false; g.on = false; }); }
+    if (id !== 'slit') slit.leave();
     world.floor.visible = c.floor; if (c.floorColor) world.floor.material.color.setHex(c.floorColor);
     fog.near = c.fog[0]; fog.far = c.fog[1]; if (ambient) ambient.intensity = c.amb;
   }
@@ -467,7 +543,7 @@ export function createSpaces(THREE, scene, world, Figure) {
   function dissolveLook(p) { cubes.dp = p; }
 
   return {
-    hall, cubes, core, office, ink, apply, dissolveLook,
-    update(id, dt, st) { if (id === 'hall') hall.update(dt, st); else if (id === 'cubes') cubes.update(dt, st); else if (id === 'core') core.update(dt, st); else if (id === 'office') office.update(dt, st); else if (id === 'ink') ink.update(dt, st); },
+    hall, cubes, core, office, ink, slit, apply, dissolveLook,
+    update(id, dt, st) { if (id === 'hall') hall.update(dt, st); else if (id === 'cubes') cubes.update(dt, st); else if (id === 'core') core.update(dt, st); else if (id === 'office') office.update(dt, st); else if (id === 'ink') ink.update(dt, st); else if (id === 'slit') slit.update(dt, st); },
   };
 }

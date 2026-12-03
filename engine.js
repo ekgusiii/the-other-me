@@ -276,6 +276,50 @@ export function createAudio() {
     } catch (e) { console.warn('audio unavailable', e); ctx = null; }
   };
 
+  /* 소음 공세 (6번 방): 웅성임 + 거친 고음 + 낮은 울림. level 0~1, 0에 가까워질수록 완전한 정적 */
+  let crowd = null;
+  const ensureCrowd = () => {
+    if (crowd || !ctx) return crowd;
+    const out = ctx.createGain(); out.gain.value = 0;
+    const sh = ctx.createWaveShaper(), cv = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) cv[i] = Math.tanh((i / 512 - 1) * 3.4);
+    sh.curve = cv; sh.connect(out); out.connect(master);
+    const src = (sec, type) => { const s = ctx.createBufferSource(); s.buffer = noiseBuffer(sec, type); s.loop = true; return s; };
+    // 웅성임: 여러 사람이 동시에 떠드는 대역
+    const a = src(5, 'white'), af = ctx.createBiquadFilter(); af.type = 'bandpass'; af.frequency.value = 900; af.Q.value = 0.9;
+    const ag = ctx.createGain(); ag.gain.value = 0.5;
+    [3.1, 7.3, 11.7].forEach((f, i) => { const o = ctx.createOscillator(); o.frequency.value = f; const g = ctx.createGain(); g.gain.value = 0.16 / (1 + i); o.connect(g); g.connect(ag.gain); o.start(); });
+    const fo = ctx.createOscillator(); fo.frequency.value = 0.37; const fg = ctx.createGain(); fg.gain.value = 420; fo.connect(fg); fg.connect(af.frequency); fo.start();
+    a.connect(af); af.connect(ag); ag.connect(sh); a.start();
+    // 거친 고음: 긁히는 소리
+    const b = src(4, 'white'), bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 3200; bf.Q.value = 0.7;
+    const bg = ctx.createGain(); bg.gain.value = 0;
+    const bo = ctx.createOscillator(); bo.type = 'sawtooth'; bo.frequency.value = 13; const bog = ctx.createGain(); bog.gain.value = 0.25; bo.connect(bog); bog.connect(bg.gain); bo.start();
+    b.connect(bf); bf.connect(bg); bg.connect(sh); b.start();
+    // 낮은 울림
+    const c = src(6, 'brown'), cf = ctx.createBiquadFilter(); cf.type = 'lowpass'; cf.frequency.value = 130;
+    const cg = ctx.createGain(); cg.gain.value = 0;
+    c.connect(cf); cf.connect(cg); cg.connect(out); c.start();
+    crowd = { out, ag, bg, cg, af };
+    return crowd;
+  };
+  api.crowd = (lv, tc = 0.25) => {
+    if (!ensureCrowd()) return; const t = ctx.currentTime, l = Math.max(0, Math.min(1, lv));
+    crowd.out.gain.setTargetAtTime(l * 0.95, t, tc);
+    crowd.bg.gain.setTargetAtTime(l * l * 0.55, t, tc);
+    crowd.cg.gain.setTargetAtTime(l * 1.1, t, tc);
+    crowd.af.Q.setTargetAtTime(0.9 + l * 1.4, t, tc);
+  };
+  // 전체 음량을 줄이거나 되돌린다 (0~1)
+  api.hush = (v, tc = 0.2) => { if (!ctx) return; const t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(0.9 * v, t, tc); };
+  // 소음이 끊기는 순간의 낮은 타격
+  api.thud = () => {
+    if (!ctx) return; const t = ctx.currentTime, o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(75, t); o.frequency.exponentialRampToValueAtTime(26, t + 0.5);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.8, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.7);
+  };
+
   api.listener = (pos, dir) => {
     if (!ctx) return; const L = ctx.listener;
     if (L.positionX) { L.positionX.value = pos.x; L.positionY.value = pos.y; L.positionZ.value = pos.z; L.forwardX.value = dir.x; L.forwardY.value = dir.y; L.forwardZ.value = dir.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }

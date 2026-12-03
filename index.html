@@ -43,11 +43,11 @@ const norm = e => ({ ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: '
 addEventListener('keydown', e => { if (e.repeat) return; keys.add(norm(e)); if (e.key.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => keys.delete(norm(e)));
 addEventListener('blur', () => keys.clear());
-// 개발용 단축키: 1~6 해당 방으로 · Shift+Q 현재 방을 나가 처음 화면(void)으로
-const ROOMS = ['hall', 'cubes', 'core', 'office', 'ink', 'void'];
+// 개발용 단축키: 1~7 해당 방으로 (6 = 틈의 방, 7 = void) · Shift+Q 현재 방을 나가 처음 화면(void)으로
+const ROOMS = ['hall', 'cubes', 'core', 'office', 'ink', 'slit', 'void'];
 addEventListener('keydown', e => {
   if (!entered || e.repeat) return;
-  const m = /^Digit([1-6])$/.exec(e.code);
+  const m = /^Digit([1-7])$/.exec(e.code);
   if (m) { e.preventDefault(); const to = ROOMS[+m[1] - 1]; if (to !== space) startTrans(to, 'quick'); }
   else if (e.code === 'KeyQ' && e.shiftKey) { e.preventDefault(); if (space !== 'void') startTrans('void', 'quick'); }
 });
@@ -70,6 +70,7 @@ function updateHero(dt) {
   else if (space === 'cubes') { const r = Math.hypot(H.x, H.z); if (r > 26) { H.x *= 26 / r; H.z *= 26 / r; } }
   else if (space === 'office') { const lx = spaces.office.limX; H.x = clamp(H.x, -lx, lx); H.z = clamp(H.z, -85, 14); spaces.office.collide(H); }
   else if (space === 'ink') { H.x = clamp(H.x, spaces.ink.limL, 14); H.z = clamp(H.z, -12, 14); }
+  else if (space === 'slit') { H.x = clamp(H.x, -5, 5); H.z = clamp(H.z, -7, 4.5); }
   else {
     const lim = space === 'core' ? 26 : FLOOR, r = Math.hypot(H.x, H.z); if (r > lim) { H.x *= lim / r; H.z *= lim / r; }
     if (space === 'core' && r < 3.3) { H.x *= 3.3 / (r || 1); H.z = r ? H.z * 3.3 / r : 3.3; }                 // 받침대는 지나갈 수 없다
@@ -616,7 +617,7 @@ function update(dt, now) {
 }
 
 /* ---------- 공간과 공간 전환 ---------- */
-const spaces = createSpaces(THREE, scene, world, Figure);
+const spaces = createSpaces(THREE, scene, world, Figure, audio);
 const fadeEl = document.createElement('div');
 fadeEl.style.cssText = 'position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;background:#000';
 document.body.appendChild(fadeEl);
@@ -629,11 +630,11 @@ function shiftAll(nx, nz) {                                  // 그림자와의 
 }
 function startTrans(to, kind = 'dark') { if (!trans) trans = { to, kind, t: 0, done: false }; else if (kind === 'quick' && trans.done) trans = { to, kind, t: 0, done: false }; }
 function doSwap(to) {
-  const at = { hall: [0, 8], cubes: [0, 6], core: [0, 18], office: [0, 12], ink: [0, 10], void: [0, 0] }[to];
+  const at = { hall: [0, 8], cubes: [0, 6], core: [0, 18], office: [0, 12], ink: [0, 10], slit: [0, 3], void: [0, 0] }[to];
   shiftAll(at[0], at[1]); H.yaw = Math.PI; lastYaw = H.yaw; world.cam.yaw = 0;
-  { const V = { office: [0.16, 7, 55], ink: [0.14, 8, 50], cubes: [0.2, 7.5, 88] }[to] || [0.58, 9.5, 48]; world.cam.pitch = V[0]; world.cam.dist = V[1]; world.camera.fov = V[2]; world.camera.updateProjectionMatrix(); }
+  { const V = { office: [0.16, 7, 55], ink: [0.14, 8, 50], slit: [0.12, 5.5, 55], cubes: [0.2, 7.5, 88] }[to] || [0.58, 9.5, 48]; world.cam.pitch = V[0]; world.cam.dist = V[1]; world.camera.fov = V[2]; world.camera.updateProjectionMatrix(); }
   space = to; spaceT = 0; leadAt = 10; spaces.apply(to); zones.forEach(z => { z.g.visible = to === 'void'; });
-  if (to === 'hall') spaces.hall.enter(); if (to === 'cubes') spaces.cubes.enter(); if (to === 'core') spaces.core.enter(); if (to === 'office') spaces.office.enter(); if (to === 'ink') spaces.ink.enter();
+  if (to === 'hall') spaces.hall.enter(); if (to === 'cubes') spaces.cubes.enter(); if (to === 'core') spaces.core.enter(); if (to === 'office') spaces.office.enter(); if (to === 'ink') spaces.ink.enter(); if (to === 'slit') spaces.slit.enter();
   if (mode === 'lead') go('rejoin');
   nextAt = time + 5;
 }
@@ -653,8 +654,9 @@ function updateSpace(dt) {
   else if (space === 'office' && spaces.office.atDoor(H)) startTrans('ink', 'white');                              // 끝의 문 너머는 먹 삽화
   else if (space === 'ink') {
     if (spaces.ink.needShift) { spaces.ink.needShift = false; shiftAll(H.x, 10); }                                 // 책장이 넘어가면 다시 앞쪽에서 시작
-    if (spaces.ink.done) { spaces.ink.done = false; startTrans('void'); }
+    if (spaces.ink.done) { spaces.ink.done = false; startTrans('slit', 'white'); }                                 // 먹 삽화가 끝나면 틈의 방
   }
+  else if (space === 'slit') { if (spaces.slit.done) { spaces.slit.done = false; startTrans('void', 'white'); } }   // 정적이 한참 이어진 뒤 빛으로 나간다
   else if (space === 'core') {
     const d = Math.hypot(H.x, H.z); nearT = d < 4.6 && H.speed < 1.4 ? nearT + dt : Math.max(0, nearT - dt);
     if (nearT > 3.5) { nearT = 0; startTrans('office'); }                                                            // 구에 닿으면 불이 꺼진다
@@ -688,6 +690,7 @@ function frame() {
   if (space === 'office') { world.cam.yaw = 0; world.cam.pitch = 0.16; world.cam.dist = 7; }                       // 사무실에서는 시점이 고정된다
   else if (space === 'ink') { world.cam.yaw = 0; world.cam.pitch = 0.14; world.cam.dist = 8; }
   else if (space === 'cubes') { world.cam.yaw = 0; world.cam.pitch += (spaces.cubes.pitch - world.cam.pitch) * Math.min(1, dt * 1.5); world.cam.dist = 7.5; }
+  else if (space === 'slit') { world.cam.yaw = 0; world.cam.pitch = 0.12; world.cam.dist = 5.5; }
   world.updateCamera(dt, H.x, H.z, 4); world.updateLight(dt, H.x, H.z, 1.4);
   world.spot.color.copy(cold).lerp(hot, warm);
   world.spot.intensity = world.cfg.intensity * glow * (1 - 0.45 * Math.sin(clamp(flickT / 0.5, 0, 1) * Math.PI)) * (entered ? lightOn(el) : 0);
