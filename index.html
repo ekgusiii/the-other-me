@@ -370,7 +370,7 @@ function update(dt, now) {
   const attached = !FROZEN.includes(mode);
   let tens = attached ? 0.1 + grip * 0.3 : strange * 0.18, mfl = attached ? grip * 0.45 : 0, dk = 0;
   if (inZone) { mfl = Math.max(mfl, 0.3); tens = Math.min(tens, 0.1); }
-  if (zoneT > 12 && !FROZEN.includes(mode) && mode !== 'rejoin') go('gone');             // 멈춤의 구역에서 오래 머물면 그림자가 사라진다
+  if (zoneT > 1.0 && !FROZEN.includes(mode) && mode !== 'rejoin') go('gone');             // 멈춤의 구역에서 오래 머물면 그림자가 사라진다
 
   if (['opposite', 'ahead', 'cross', 'distant'].includes(mode) && grip > 0.85) go('rejoin');
   if (time > 780 && mode === 'follow' && !endType) go('ending');                                // 충분히 오래 머물렀다면 결말로   // 도망치면 달라붙는다
@@ -412,7 +412,7 @@ function update(dt, now) {
     case 'gone': {                                             // 그림자가 사라지고 캐릭터만 남는다
       P.visT = 0; P.gait(dt, 0);
       goneOut = inZone ? 0 : goneOut + dt;
-      if (goneOut > 25) go('arrive');
+      if (goneOut > 4) go('arrive');
       break; }
     case 'follow': {                                           // 그림자는 나를 따라온다
       const inst = 1 - grip;
@@ -562,6 +562,11 @@ function update(dt, now) {
   const a = amt * 0.2;
   P.drift.set(1 + a * Math.sin(time * 0.31), 1 + a * 1.4 * Math.sin(time * 0.23 + 1.7) + a * 0.5 * Math.sin(time * 0.57), 1 + a * Math.sin(time * 0.27 + 3.1));
 
+  /* 멈춤의 구역은 그림자가 들어올 수 없는 영역이다 */
+  if (space === 'void' && mode !== 'gone') for (const z of zones) for (const s of [P, ...X]) {
+    const dx = s.x - z.x, dz = s.z - z.z, d = Math.hypot(dx, dz) || 0.01;
+    if (d < z.r + 0.5) { s.x = z.x + dx / d * (z.r + 0.5); s.z = z.z + dz / d * (z.r + 0.5); }
+  }
   /* 귀신 같은 움직임: 떨어져 나갈 때·혼자 있을 때 그림자는 걷지 않고 미끄러지며, 멈췄다가 툭 움직인다 */
   {
     const gtg = mode === 'follow' ? smooth((0.4 - grip) / 0.4)
