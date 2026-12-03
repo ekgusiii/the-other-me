@@ -45,6 +45,7 @@
   /* 캡션 / 힌트 */
   .cap { position: fixed; left: 34px; bottom: 30px; font-size: 11px; letter-spacing: .38em; color: #9a9a9a; opacity: 0; transition: opacity 2.2s ease; pointer-events: none; z-index: 5; }
   .cap.on { opacity: .85; }
+  .cap.msg { right: 34px; letter-spacing: .14em; line-height: 2; font-size: 12px; }
   #hint { position: fixed; left: 0; right: 0; bottom: 9vh; text-align: center; font-size: 11px; letter-spacing: .3em; color: #8a8a8a; opacity: 0; transition: opacity 2s ease; pointer-events: none; z-index: 5; }
   #hint.on { opacity: .7; }
 </style>
@@ -249,11 +250,26 @@ hero.root.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow 
 scene.add(hero.root);
 
 // 그림자 전용 분신 — 보이지 않지만 그림자는 드리운다.
-// 이 분신의 pose / 크기 / 위치를 따로 제어하면 그림자가 몸과 독립적으로 움직인다.
+// C 에피소드: 추적 → 증식 → 정지 → 분리. 분신마다 위치 · 지연 · 크기를 따로 제어한다.
 const ghostMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-const ghost = new Figure(ghostMat);
-ghost.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
-scene.add(ghost.root);
+const SH = { max: 6, spawnEvery: 2.4, stillWait: 1.4, sepTime: 24 };
+const shadows = [];
+for (let i = 0; i < SH.max; i++) {
+  const fig = new Figure(ghostMat);
+  fig.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+  fig.root.visible = i === 0;
+  scene.add(fig.root);
+  shadows.push({
+    fig, i, born: i === 0, life: i === 0 ? 1 : 0,
+    sep: 0, detached: false, wx: 0, wz: 0, yaw: 0,
+    off: new THREE.Vector2(),
+    ring: i === 0 ? 0 : 1.1 + 0.32 * (i - 1),   // 멈췄을 때 캐릭터를 둘러싸는 반경
+    ang: i * 2.4,
+    far: 3.2 + 0.9 * i,                          // 분리되면 멀어지는 거리
+    rate: 0.8 + Math.random() * 0.4,             // 분리 속도 (제각각)
+  });
+}
+const ghost = shadows[0].fig;   // (디버그용)
 
 /* =========================================================
    입력 / 이동 / 카메라
@@ -355,6 +371,91 @@ function sampleHistory(now, delay) {
     if (history[i].time <= target) return history[i].pose;
   }
   return history[0].pose;
+}
+
+/* =========================================================
+   C 에피소드 — 나를 따라오는 무언가
+   1 추적: 하나의 그림자가 따라온다
+   2 증식: 달릴수록 그림자가 늘어난다
+   3 정지: 멈추면 그림자들의 행동이 달라진다
+   4 분리: 아주 천천히 거리를 벌리다 떨어져 나간다
+   ========================================================= */
+const ep = { acc: 0, spawned: 1, moveT: 0, still: 0, crowdT: 0, done: false, hinted: false };
+const ease = u => u * u * (3 - 2 * u);
+
+function updateShadows(now, dt, pose) {
+  const spd = state.speed;
+  if (spd < 0.3) ep.still += dt; else if (spd > 0.5) ep.still = 0;
+  if (spd > 0.5) ep.moveT += dt;
+  const ramp = Math.min(1, ep.moveT / 5);          // 처음엔 몸에 붙어 있다가 점점 뒤처진다
+  const stillness = Math.min(1, ep.still / 2);
+  const sepOn = ep.spawned >= 2 && ep.still > SH.stillWait;
+
+  // 증식: 도망칠수록 (빠를수록) 늘어난다
+  if (!ep.done) {
+    const intensity = THREE.MathUtils.clamp((spd - 1.2) / (CFG.runSpeed - 1.2), 0, 1);
+    if (intensity > 0) ep.acc += dt * intensity; else ep.acc = Math.max(0, ep.acc - dt * 0.25);
+    const want = Math.min(SH.max, 1 + Math.floor(ep.acc / SH.spawnEvery));
+    while (ep.spawned < want) {
+      const s = shadows[ep.spawned++];
+      s.fig.root.visible = true; s.born = true;
+      audio.born(pose.x, pose.z);
+    }
+  }
+
+  let allDetached = true, sepSum = 0, n = 0;
+  for (const s of shadows) {
+    if (!s.born) continue;
+    n++;
+    s.life = Math.min(1, s.life + dt / 2.5);
+    const scale = (0.4 + 0.6 * ease(s.life)) * (1 + 0.04 * s.i);
+
+    if (s.detached) {
+      sepSum += 1;
+      s.fig.apply({ x: s.wx, z: s.wz, yaw: s.yaw, phase: 0, amp: 0, t: now + s.i * 1.3, run: 0 }, scale);
+      continue;
+    }
+    allDetached = false;
+
+    // 정지하면 아주 천천히 멀어진다. 다시 움직이면 조금씩 돌아온다
+    if (sepOn) s.sep = Math.min(1, s.sep + dt * s.rate / SH.sepTime);
+    else s.sep = Math.max(0, s.sep - dt * 0.05);
+    sepSum += s.sep;
+
+    const d0 = 0.9 * ramp;
+    const base = sampleHistory(now, d0 + 0.45 * s.i * ramp);
+    const R = s.ring * (0.35 + 0.65 * stillness) + s.far * ease(s.sep);
+    const a = s.ang + now * 0.04;
+    const k = 1 - Math.exp(-(5 - 4 * s.sep) * dt);   // 멀어질수록 따라붙는 힘이 약해진다
+    s.off.x += (Math.cos(a) * R - s.off.x) * k;
+    s.off.y += (Math.sin(a) * R - s.off.y) * k;
+
+    const p = Object.assign({}, base);
+    p.x += s.off.x; p.z += s.off.y; p.t += s.i * 1.3; p.amp = base.amp * (1 - s.sep);
+    s.fig.apply(p, scale);
+
+    if (s.sep >= 1) { s.detached = true; s.wx = p.x; s.wz = p.z; s.yaw = p.yaw; }
+  }
+
+  // 분리된 그림자가 빛 밖으로 사라지지 않도록, 분리가 진행될수록 빛이 조금 넓어진다
+  const avg = n ? sepSum / n : 0;
+  spot.angle += (CFG.light.angle + 0.1 * avg - spot.angle) * (1 - Math.exp(-2 * dt));
+
+  // 힌트: 그림자가 여럿 늘었는데도 계속 움직이고 있으면, 한 번만 조용히 알려준다
+  if (!ep.done && ep.spawned >= 3 && !sepOn) ep.crowdT += dt;
+  if (ep.crowdT > 4 && !ep.hinted && ep.still < 0.5) {
+    ep.hinted = true; hintEl.textContent = '움직임을 멈춰 보세요'; hintEl.classList.add('on');
+  }
+  if (ep.hinted && ep.still > 1) hintEl.classList.remove('on');
+
+  // 모두 분리되면 한 줄만 남긴다
+  if (!ep.done && ep.spawned >= 2 && allDetached) {
+    ep.done = true; hintEl.classList.remove('on');
+    capEl.innerHTML = '그림자는 나를 따라올 수 있지만,<br>나를 정의하지는 않는다';
+    capEl.classList.add('msg');
+    setTimeout(() => capEl.classList.add('on'), 1500);
+    setTimeout(() => capEl.classList.remove('on'), 12000);
+  }
 }
 
 function updateCamera(dt) {
@@ -483,6 +584,22 @@ const audio = (() => {
     o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.15);
     setTimeout(() => p.disconnect(), 500);
   };
+
+  /** 그림자가 하나 늘어나는 순간 — 낮은 울림 */
+  api.born = (x, z) => {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const p = ctx.createPanner();
+    p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 7; p.rolloffFactor = 0.5;
+    p.positionX ? (p.positionX.value = x, p.positionY.value = 0, p.positionZ.value = z) : p.setPosition(x, 0, z);
+    const out = ctx.createGain(); out.gain.value = 0.8; out.connect(p); p.connect(master); p.connect(reverb);
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(92, t); o.frequency.exponentialRampToValueAtTime(36, t + 1.2);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 1.7);
+    setTimeout(() => p.disconnect(), 2200);
+  };
   return api;
 })();
 
@@ -542,8 +659,8 @@ function frame() {
 
   // 몸
   hero.apply(pose);
-  // 그림자 분신 (지연 · 크기 · 위치를 따로 조절할 수 있다)
-  ghost.apply(sampleHistory(now, CFG.shadow.delay), CFG.shadow.scale, CFG.shadow.offset);
+  // 그림자들 (추적 · 증식 · 정지 · 분리)
+  updateShadows(now, dt, pose);
 
   updateCamera(dt);
   updateLight(dt);
@@ -558,7 +675,7 @@ function frame() {
 requestAnimationFrame(frame);
 
 // 개발/테스트용
-window.__ome = { CFG, state, cam, enter, hero, ghost, spot, THREE };
+window.__ome = { CFG, state, cam, enter, hero, ghost, shadows, ep, SH, spot, THREE };
 </script>
 </body>
 </html>
