@@ -76,7 +76,7 @@ const tmpS = new THREE.Vector3();
 class Shade {
   constructor() {
     this.fig = new Figure(ghostMat()).setShadowOnly(); scene.add(this.fig.root); this.fig.root.visible = false;
-    Object.assign(this, { x: 0, z: 0, yaw: Math.PI, phase: 0, amp: 0, run: 0, y: 0, cr: 0, t: rnd(0, 50), armsUp: 0, lean: 0, tilt: 0, sit: 0, vis: 0, visT: 0, sp: 0, glide: false, face: 'move', style: 'A', sgain: 0.8, lastPh: 0 });
+    Object.assign(this, { x: 0, z: 0, yaw: Math.PI, phase: 0, amp: 0, run: 0, y: 0, cr: 0, t: rnd(0, 50), armsUp: 0, lean: 0, tilt: 0, sit: 0, vis: 0, visT: 0, sp: 0, glide: false, face: 'move', style: 'A', sgain: 0.8, lastPh: 0, gh: 0, gtilt: 0, hy: 0, ghFloat: 0 });
     this.scl = new THREE.Vector3(1, 1, 1); this.tg = { sx: 1, sy: 1, sz: 1, armsUp: 0, lean: 0, tilt: 0, sit: 0 };
     this.drift = new THREE.Vector3(1, 1, 1);
   }
@@ -117,7 +117,8 @@ class Shade {
     this.fig.root.visible = v > 0.015;
     if (!this.fig.root.visible) return;
     tmpS.set(this.scl.x * this.drift.x * v, Math.min(this.scl.y * this.drift.y, 2.3) * v, this.scl.z * this.drift.z * v);
-    this.fig.apply({ x: this.x, z: this.z, yaw: this.yaw, phase: this.phase, amp: this.amp, t: this.t, run: this.run, y: this.y, crouch: this.cr, sit: this.sit, armsUp: this.armsUp, lean: this.lean, headTilt: this.tilt }, tmpS);
+    const g = this.gh;                                          // 귀신처럼: 발걸음이 사라지고, 팔은 늘어지고, 고개가 꺾이고, 몸이 뜬다
+    this.fig.apply({ x: this.x, z: this.z, yaw: this.yaw, phase: this.phase, amp: this.amp * (1 - 0.9 * g), t: this.t, run: this.run * (1 - g), y: this.y + g * (0.2 + 0.1 * Math.sin(this.t * 0.9)), crouch: this.cr, sit: this.sit, armsUp: this.armsUp, lean: this.lean + g * 0.32, headTilt: this.tilt + g * this.gtilt, headYaw: g * this.hy }, tmpS);
   }
 }
 const P = new Shade(); P.vis = P.visT = 0;                 // 그림자 (처음 20초는 아예 없다)
@@ -133,6 +134,7 @@ let sinceContact = 0, runTotal = 0, goneCount = 0, endType = '', obsT = 0;
 let glow = 1, warm = 0, dark = 0, tension = 0, motion = 0;
 const E = { dur: 0, sub: 0, sgn: 1, bt: 0, beh: '', lastBeh: '', wx: 0, wz: 0, ox: 0, oz: 0, wt: 0, dwell: 0 };
 const FOLLOW = 0.28;
+let ghT = 2, ghStall = false, ghTwitch = 0;
 let extrasOn = false, extrasT = 0, extrasDur = 0;
 
 /* 그림자가 혼자 하는 행동들 */
@@ -372,6 +374,7 @@ function update(dt, now) {
 
   if (['opposite', 'ahead', 'cross', 'distant', 'lead'].includes(mode) && grip > 0.85) go('rejoin');
   if (time > 780 && mode === 'follow' && !endType) go('ending');                                // 충분히 오래 머물렀다면 결말로   // 도망치면 달라붙는다
+  const px0 = P.x, pz0 = P.z;
   switch (mode) {
     case 'void': {                                             // 처음 20초: 그림자가 없다
       P.visT = 0;
@@ -559,6 +562,27 @@ function update(dt, now) {
   const a = amt * 0.2;
   P.drift.set(1 + a * Math.sin(time * 0.31), 1 + a * 1.4 * Math.sin(time * 0.23 + 1.7) + a * 0.5 * Math.sin(time * 0.57), 1 + a * Math.sin(time * 0.27 + 3.1));
 
+  /* 귀신 같은 움직임: 떨어져 나갈 때·혼자 있을 때 그림자는 걷지 않고 미끄러지며, 멈췄다가 툭 움직인다 */
+  {
+    const gtg = mode === 'follow' ? smooth((0.4 - grip) / 0.4)
+      : (['own', 'distant', 'lead', 'opposite'].includes(mode) || (mode === 'ending' && ['distant', 'apart'].includes(endType))) ? 1 : 0;
+    P.gh += (gtg - P.gh) * kk(1.0, dt);
+    if (P.gh > 0.12) {
+      ghT -= dt;
+      if (ghT <= 0) {
+        ghStall = !ghStall;
+        if (ghStall) { ghT = rnd(0.35, 1.0); P.gtilt = rnd(-0.9, 0.9); P.hy = rnd(-1.0, 1.0); ghTwitch = 0.25; }   // 멈춘 순간 고개가 툭 꺾인다
+        else ghT = rnd(1.4, 3.8);
+      }
+      if (ghStall) { P.x = px0; P.z = pz0; }                                           // 뚝, 멈춘다
+      if (!ghStall && mode === 'follow') P.hy += (clamp(wrapAngle(Math.atan2(H.x - P.x, H.z - P.z) - P.yaw), -1.1, 1.1) - P.hy) * kk(1.5, dt);   // 걸어가면서 뒤돌아본다
+      ghTwitch = Math.max(0, ghTwitch - dt);
+      if (ghTwitch > 0) P.yaw += Math.sin(time * 70) * 0.05 * (ghTwitch / 0.25) * P.gh;
+    }
+    const gd = P.gh * 0.22;
+    P.drift.y *= 1 + gd; P.drift.x *= 1 - gd * 0.45; P.drift.z *= 1 - gd * 0.45;       // 위로 길게 늘어난다
+    tens = Math.max(tens, P.gh * 0.22);
+  }
   P.ease(dt, mode === 'approach' ? 0.3 : 0.5);
   if (mode !== 'follow' && mode !== 'companion') { P.y = 0; P.cr = 0; }
 
