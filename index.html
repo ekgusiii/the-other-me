@@ -34,7 +34,12 @@
   #stick { position: fixed; left: calc(34px + env(safe-area-inset-left)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 120px; height: 120px; border-radius: 50%;
     border: 1px solid rgba(255,255,255,.18); touch-action: none; display: none; z-index: 6; opacity: .55; }
   #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,.22); }
+  #run { position: fixed; right: calc(40px + env(safe-area-inset-right)); bottom: calc(52px + env(safe-area-inset-bottom)); width: 78px; height: 78px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.18); display: none; align-items: center; justify-content: center; font-size: 10px; letter-spacing: .25em; padding-left: .25em;
+    color: rgba(255,255,255,.5); touch-action: none; z-index: 6; opacity: .6; }
+  #run.on { background: rgba(255,255,255,.2); }
   body.touch #stick { display: block; }
+  body.touch #run { display: flex; }
   body.touch .cap { bottom: auto; top: calc(24px + env(safe-area-inset-top)); }
 
   /* 캡션 / 힌트 */
@@ -49,8 +54,9 @@
 <div id="vignette"></div>
 <div id="grain"></div>
 <div id="cap" class="cap">01 &nbsp; THE BEGINNING</div>
-<div id="hint">W A S D &nbsp;·&nbsp; 드래그로 시점 이동</div>
+<div id="hint">W A S D &nbsp;·&nbsp; SPACE 달리기 &nbsp;·&nbsp; 드래그로 시점 이동</div>
 <div id="stick"><i></i></div>
+<div id="run">RUN</div>
 <div id="intro">
   <h1>THE OTHER ME</h1>
   <div class="s">STAGE 01 — THE BEGINNING</div>
@@ -68,12 +74,13 @@ import * as THREE from 'three';
    ========================================================= */
 const CFG = {
   walkSpeed: 2.3,
+  runSpeed: 5.0,
   accel: 9,
   turnSpeed: 9,
   floorLimit: 70,
   light: {
     offset: new THREE.Vector3(4.0, 3.7, 9.5),  // 캐릭터 기준 광원 위치 (낮고 멀리 → 긴 그림자)
-    follow: 1.1,                                // 광원이 캐릭터를 따라가는 속도
+    follow: 1.1,                                // (달릴 때는 더 빨라진다) 광원이 캐릭터를 따라가는 속도
     angle: 0.36, penumbra: 1.0, intensity: 1250,
   },
   shadow: {
@@ -210,28 +217,28 @@ class Figure {
     r.rotation.y = p.yaw;
     r.scale.setScalar(scale);
 
-    const s = Math.sin(p.phase), c = Math.cos(p.phase), a = p.amp;
+    const s = Math.sin(p.phase), c = Math.cos(p.phase), a = p.amp, R = p.run || 0;
     const breath = Math.sin(p.t * 1.6) * 0.006 * (1 - a);
 
-    this.body.position.y = Math.abs(c) * 0.028 * a;
-    this.pelvis.rotation.y = s * 0.12 * a;
-    this.torso.rotation.y = -s * 0.16 * a;
-    this.torso.rotation.x = 0.07 * a + breath * 2;
+    this.body.position.y = Math.abs(c) * (0.028 + 0.035 * R) * a;
+    this.pelvis.rotation.y = s * (0.12 + 0.08 * R) * a;
+    this.torso.rotation.y = -s * (0.16 + 0.1 * R) * a;
+    this.torso.rotation.x = (0.07 + 0.2 * R) * a + breath * 2;
     this.head.rotation.x = -0.05 * a + Math.sin(p.t * 0.7) * 0.015;
     this.torso.scale.y = 1 + breath;
 
     // 다리: 반대 위상, 무릎은 앞으로 내딛기 직전에 접힌다
-    const swing = 0.62 * a;
+    const swing = (0.62 + 0.5 * R) * a;
     this.legL.hp.rotation.x =  s * swing;
     this.legR.hp.rotation.x = -s * swing;
-    this.legL.kn.rotation.x = Math.max(0, -Math.cos(p.phase + 0.5)) * 0.95 * a + 0.02;
-    this.legR.kn.rotation.x = Math.max(0,  Math.cos(p.phase + 0.5)) * 0.95 * a + 0.02;
+    this.legL.kn.rotation.x = Math.max(0, -Math.cos(p.phase + 0.5)) * (0.95 + 0.75 * R) * a + 0.02;
+    this.legR.kn.rotation.x = Math.max(0,  Math.cos(p.phase + 0.5)) * (0.95 + 0.75 * R) * a + 0.02;
     // 팔: 다리와 반대로
-    const as = 0.5 * a;
+    const as = (0.5 + 0.4 * R) * a;
     this.armL.sh.rotation.x = -s * as - 0.04; this.armL.sh.rotation.z = 0.05;
     this.armR.sh.rotation.x =  s * as - 0.04; this.armR.sh.rotation.z = -0.05;
-    this.armL.el.rotation.x = -0.18 - Math.max(0,  s) * 0.5 * a - 0.1 * (1 - a);
-    this.armR.el.rotation.x = -0.18 - Math.max(0, -s) * 0.5 * a - 0.1 * (1 - a);
+    this.armL.el.rotation.x = -0.18 - 0.95 * R - Math.max(0,  s) * 0.5 * a - 0.1 * (1 - a);
+    this.armR.el.rotation.x = -0.18 - 0.95 * R - Math.max(0, -s) * 0.5 * a - 0.1 * (1 - a);
   }
 }
 
@@ -272,6 +279,7 @@ canvas.addEventListener('wheel', e => {
   cam.dist = THREE.MathUtils.clamp(cam.dist + e.deltaY * 0.006, 5.5, 14); e.preventDefault();
 }, { passive: false });
 
+let runBtn = false;
 const stick = { x: 0, y: 0 };
 (() => {
   const el = document.getElementById('stick'), knob = el.firstElementChild;
@@ -289,7 +297,13 @@ const stick = { x: 0, y: 0 };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 })();
 
-const state = { x: 0, z: 0, yaw: Math.PI, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0 };
+{
+  const b = document.getElementById('run');
+  b.addEventListener('pointerdown', e => { runBtn = true; b.classList.add('on'); b.setPointerCapture(e.pointerId); });
+  const up = () => { runBtn = false; b.classList.remove('on'); };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+}
+const state = { run: 0, x: 0, z: 0, yaw: Math.PI, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0 };
 const history = [];            // 그림자 지연용 pose 기록
 
 function updateHero(dt) {
@@ -304,9 +318,12 @@ function updateHero(dt) {
   const wx = ix * cy + iz * sy;
   const wz = -ix * sy + iz * cy;
 
+  const wantRun = (keys.has(' ') || runBtn) && len > 0;
+  state.run += ((wantRun ? 1 : 0) - state.run) * (1 - Math.exp(-6 * dt));
+  const maxSpeed = CFG.walkSpeed + (CFG.runSpeed - CFG.walkSpeed) * state.run;
   const k = 1 - Math.exp(-CFG.accel * dt);
-  state.vx += (wx * CFG.walkSpeed - state.vx) * k;
-  state.vz += (wz * CFG.walkSpeed - state.vz) * k;
+  state.vx += (wx * maxSpeed - state.vx) * k;
+  state.vz += (wz * maxSpeed - state.vz) * k;
   state.x += state.vx * dt; state.z += state.vz * dt;
 
   const r = Math.hypot(state.x, state.z);
@@ -319,16 +336,16 @@ function updateHero(dt) {
     state.yaw += d * (1 - Math.exp(-CFG.turnSpeed * dt));
   }
   const prevPhase = state.phase;
-  state.phase += state.speed * dt * 3.3;
+  state.phase += state.speed * dt * (3.3 - 0.8 * state.run);
   const targetAmp = Math.min(1, state.speed / CFG.walkSpeed);
   state.amp += (targetAmp - state.amp) * (1 - Math.exp(-8 * dt));
   state.t += dt;
 
   // 발이 바닥에 닿는 순간 (sin이 0을 지날 때)
   if (state.speed > 0.4 && Math.floor(state.phase / Math.PI) !== Math.floor(prevPhase / Math.PI)) {
-    audio.step(state.x, state.z, Math.floor(state.phase / Math.PI) % 2);
+    audio.step(state.x, state.z, Math.floor(state.phase / Math.PI) % 2, 1 + 0.6 * state.run);
   }
-  return { x: state.x, z: state.z, yaw: state.yaw, phase: state.phase, amp: state.amp, t: state.t };
+  return { x: state.x, z: state.z, yaw: state.yaw, phase: state.phase, amp: state.amp, t: state.t, run: state.run * Math.min(1, state.speed / CFG.walkSpeed) };
 }
 
 function sampleHistory(now, delay) {
@@ -341,7 +358,7 @@ function sampleHistory(now, delay) {
 }
 
 function updateCamera(dt) {
-  const k = 1 - Math.exp(-CFG.camera.follow * dt);
+  const k = 1 - Math.exp(-CFG.camera.follow * (1 + 0.5 * state.run) * dt);
   cam.target.x += (state.x - cam.target.x) * k;
   cam.target.z += (state.z - cam.target.z) * k;
   const cp = Math.cos(cam.pitch);
@@ -356,7 +373,7 @@ function updateCamera(dt) {
 /* 광원은 캐릭터를 느리게 따라간다 — 빛의 영역 안에 머물되, 따라오는 데 약간의 여유가 생긴다 */
 const lightFocus = new THREE.Vector3();
 function updateLight(dt) {
-  const k = 1 - Math.exp(-CFG.light.follow * dt);
+  const k = 1 - Math.exp(-CFG.light.follow * (1 + state.run) * dt);
   lightFocus.x += (state.x - lightFocus.x) * k;
   lightFocus.z += (state.z - lightFocus.z) * k;
   spot.position.copy(lightFocus).add(CFG.light.offset);
@@ -476,7 +493,7 @@ const intro = document.getElementById('intro');
 const capEl = document.getElementById('cap');
 const hintEl = document.getElementById('hint');
 let entered = false, enterTime = 0, moved = false;
-if (document.body.classList.contains('touch')) hintEl.innerHTML = '왼쪽 스틱 &nbsp;·&nbsp; 화면 드래그로 시점 이동';
+if (document.body.classList.contains('touch')) hintEl.innerHTML = '왼쪽 스틱 &nbsp;·&nbsp; RUN 달리기 &nbsp;·&nbsp; 드래그로 시점 이동';
 
 function enter() {
   if (entered) return; entered = true;
