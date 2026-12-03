@@ -190,9 +190,9 @@ function go(m) {
       P.reset(); P.face = 'move'; const an = rnd(0, Math.PI * 2), r = 6.6;
       E.wx = H.x + Math.cos(an) * r; E.wz = H.z + Math.sin(an) * r; P.uni(rnd(1.2, 1.5)); E.dur = rnd(26, 40); P.setStyle('B'); break; }
     case 'lead': {                                            // 그림자가 먼저 앞서 걸어가 멈춘다. 따라가면 공간이 바뀐다
-      P.reset(); P.face = 'move'; P.setStyle('B'); E.dur = 60; E.wt = 0;
+      P.reset(); P.face = 'move'; P.setStyle('B'); E.dur = 60; E.wt = 0; spaces.cubes.dissolve = 0;
       if (space === 'core') { E.wx = 0; E.wz = 4.6; }
-      else { const an = rnd(0, Math.PI * 2); E.wx = clamp(H.x + Math.cos(an) * 10, -20, 20); E.wz = clamp(H.z + Math.sin(an) * 10, -20, 20); }
+      else { const an = rnd(0, Math.PI * 2); E.wx = clamp(H.x + Math.cos(an) * 7, -20, 20); E.wz = clamp(H.z + Math.sin(an) * 7, -20, 20); }
       break; }
     case 'void': P.visT = 0; break;
     case 'ending': {                                          // S9 열린 결말: 지금까지의 경험이 마지막 상태를 만든다
@@ -372,7 +372,7 @@ function update(dt, now) {
   if (inZone) { mfl = Math.max(mfl, 0.3); tens = Math.min(tens, 0.1); }
   if (zoneT > 12 && !FROZEN.includes(mode) && mode !== 'rejoin') go('gone');             // 멈춤의 구역에서 오래 머물면 그림자가 사라진다
 
-  if (['opposite', 'ahead', 'cross', 'distant', 'lead'].includes(mode) && grip > 0.85) go('rejoin');
+  if (['opposite', 'ahead', 'cross', 'distant'].includes(mode) && grip > 0.85) go('rejoin');
   if (time > 780 && mode === 'follow' && !endType) go('ending');                                // 충분히 오래 머물렀다면 결말로   // 도망치면 달라붙는다
   const px0 = P.x, pz0 = P.z;
   switch (mode) {
@@ -444,8 +444,8 @@ function update(dt, now) {
       const dd = P.walk(E.wx, E.wz, 1.1, dt, 0.8); const hd = Math.hypot(H.x - P.x, H.z - P.z);
       if (dd < 0.4) P.turn(Math.atan2(H.x - P.x, H.z - P.z), 1.2, dt);
       if (space === 'cubes') {
-        if (hd < 3 && dd < 1) E.wt += dt; else E.wt = Math.max(0, E.wt - dt * 0.5);
-        spaces.cubes.dissolve = clamp(E.wt / 7, 0, 1); spaces.dissolveLook(spaces.cubes.dissolve); dk = spaces.cubes.dissolve * 0.2;
+        if (hd < 4.5 && dd < 1.5) E.wt += dt; else E.wt = Math.max(0, E.wt - dt * 0.5);
+        spaces.cubes.dissolve = clamp(E.wt / 5, 0, 1); spaces.dissolveLook(spaces.cubes.dissolve); dk = spaces.cubes.dissolve * 0.2;
         if (spaces.cubes.dissolve >= 1) startTrans('core', 'dark');
       } else if (mt > E.dur) go('rejoin');
       if (mt > E.dur + 30) go('rejoin');
@@ -616,12 +616,12 @@ function startTrans(to, kind = 'dark') { if (!trans) trans = { to, kind, t: 0, d
 function doSwap(to) {
   const at = { hall: [0, 8], cubes: [0, 16], core: [0, 18], void: [0, 0] }[to];
   shiftAll(at[0], at[1]); H.yaw = Math.PI; lastYaw = H.yaw; world.cam.yaw = 0;
-  space = to; spaceT = 0; spaces.apply(to);
+  space = to; spaceT = 0; leadAt = 10; spaces.apply(to);
   if (to === 'hall') spaces.hall.enter(); if (to === 'cubes') spaces.cubes.enter(); if (to === 'core') spaces.core.enter();
   if (mode === 'lead') go('rejoin');
   nextAt = time + 5;
 }
-let nearT = 0;
+let nearT = 0, leadAt = 10;
 function updateSpace(dt) {
   if (trans) {
     trans.t += dt; const white = trans.kind === 'white', out = white ? 1.0 : 2.6, inn = white ? 2.4 : 2.6;
@@ -630,6 +630,7 @@ function updateSpace(dt) {
     else { fadeV = 1 - clamp(trans.t / inn, 0, 1); if (trans.t >= inn) { fadeV = 0; trans = null; } }
     fadeEl.style.opacity = fadeV.toFixed(3); return;
   }
+  if ((space === 'cubes' || space === 'core') && spaceT >= leadAt && ['follow', 'own', 'opposite', 'ahead', 'cross', 'distant', 'rejoin'].includes(mode)) { go('lead'); leadAt = spaceT + 25; }   // 들어오고 10초 뒤 그림자가 반드시 앞서 간다
   const calm = ['follow', 'own', 'opposite', 'ahead', 'cross', 'distant', 'rejoin', 'lead'].includes(mode);
   if (space === 'void' && time > 50 && Math.hypot(H.x, H.z) > 36 && calm) startTrans('hall');                    // 멀리 걷다 보면 어느새 복도
   else if (space === 'hall' && spaces.hall.atDoor(H)) startTrans('cubes', 'white');                                // 문을 열면 빛
