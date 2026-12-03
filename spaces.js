@@ -160,7 +160,7 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
     this.dark.visible = !ft; this.wall.visible = c.wall > 0; if (c.wall) { this.wallM.map = this.wtex[c.wall]; this.wallM.needsUpdate = true; }
     this.slit.visible = !!c.slit; this.layout(L);
   };
-  cubes.enter = function () { this.build(); this.dissolve = 0; this.dp = 0; this.t = 0; this.fl = -1; this.cool = 0; this.runT = 0; this.oi = 0; this.group.visible = true; this.bitems.forEach(c => { c.x = c.bx; c.y = c.by; c.z = c.bz; }); this.setLook(-1); };
+  cubes.enter = function () { this.build(); this.dissolve = 0; this.dp = 0; this.t = 0; this.fl = -1; this.cool = 25; this.runT = 0; this.oi = 0; this.group.visible = true; this.bitems.forEach(c => { c.x = c.bx; c.y = c.by; c.z = c.bz; }); this.setLook(-1); };
   cubes.next = function (L) { if (this.fl >= 0) return; this.pend = L; this.fl = 0; this.baseG.visible = this.varG.visible = false; world.floor.visible = false; };
   cubes.update = function (dt, st) {
     this.t += dt; const H = st.H, P = st.P, d = this.dissolve, dp = this.dp, base = this.look < 0;
@@ -172,10 +172,10 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
     this.runT = H.run > 0.6 ? this.runT + dt : Math.max(0, this.runT - dt * 2); this.cool = Math.max(0, this.cool - dt);
     if (d < 0.05 && this.cool <= 0) {
       let to = -2; const away = this.t - this.tLook;
-      if (this.runT > 3 && this.look !== 1) to = 1;                                     // 달리면 큐브가 터널처럼 갈라진다
-      else if (st.still > 6 && this.look !== 4) to = 4;                                 // 가만히 있으면 머리 위로 소용돌이
-      else if (!base && away > ((this.look === 1 || this.look === 4) ? 12 : 14)) to = -1;  // 얼굴은 잠깐, 곧 기본으로 돌아온다
-      else if (base && away > 20) to = this.ord[this.oi++ % this.ord.length];           // 기본에서 20초 지나면 다른 얼굴
+      if (this.runT > 4 && this.look !== 1) to = 1;                                     // 달리면 큐브가 터널처럼 갈라진다
+      else if (st.still > 9 && this.look !== 4) to = 4;                                 // 가만히 있으면 머리 위로 소용돌이
+      else if (!base && away > ((this.look === 1 || this.look === 4) ? 7 : 9)) to = -1;  // 얼굴은 잠깐, 곧 기본으로 돌아온다
+      else if (base && away > 75) to = this.ord[this.oi++ % this.ord.length];           // 기본에서 20초 지나면 다른 얼굴
       if (to > -2) { this.cool = 9; this.runT = 0; this.next(to); return; }
     }
     if (base) {
