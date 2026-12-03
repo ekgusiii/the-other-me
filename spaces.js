@@ -4,7 +4,7 @@
    공간은 배경이 아니라 규칙을 가진다. 그림자 시스템(index.html)은 모든 공간에서 그대로 작동한다.
 
    hall   어두운 복도     — 반복되는 기둥과 빛 · 걸을수록 비정상적으로 길어지는 복도 · 끝의 문
-   cubes  떠 있는 큐브    — 가까이 가면 피하고, 가만히 있으면 다가오고, 그림자를 바라본다
+   cubes  떠 있는 큐브    — 가까이 가면 피하고, 가만히 있으면 다가오고, 그림자를 바라본다 · 여섯 가지 얼굴(등고선·터널·반전·선의 방·소용돌이·부유)로 바뀐다, 광각 고정 시점
    core   거대한 구조물   — 바닥의 선들이 움직임에 물결치고, 중앙의 작은 구가 다가갈수록 깨어난다
    office 안개 낀 사무실  — 하나의 공간이 정전·기둥·복도·서 있는 것으로 바뀌었다 돌아온다 (카메라 고정)
    ink    먹 삽화의 방    — 흑백 삽화 여섯 장면(거울·그림자 리본·거대한 등·계단·문 안의 문·절벽)이 차례로 넘어간다
@@ -69,31 +69,105 @@ export function createSpaces(THREE, scene, world, Figure) {
   };
   hall.atDoor = function (H) { return H.z - this.zDoor < 3.4 && Math.abs(H.x) < 3.6; };
 
-  /* ---------- 떠 있는 큐브 ---------- */
-  const cubes = { group: new THREE.Group(), items: [], dissolve: 0, t: 0 };
+  /* ---------- 떠 있는 큐브 (여섯 가지 얼굴) ---------- */
+  const cubes = { group: new THREE.Group(), items: [], dissolve: 0, dp: 0, t: 0, look: 0, tLook: 0, fl: -1, pend: 0, cool: 0, pitch: 0.2, built: false, ord: [0, 5, 1, 2, 3, 4], oi: 0, runT: 0 };
   cubes.group.visible = false; scene.add(cubes.group);
-  {
-    const room = new THREE.Mesh(new THREE.BoxGeometry(60, 22, 60), new THREE.MeshStandardMaterial({ color: 0x8a8a8a, roughness: 1, side: THREE.BackSide }));
-    room.position.y = 11; room.receiveShadow = true; cubes.group.add(room); cubes.room = room;
-    const cm = new THREE.MeshStandardMaterial({ color: 0xdcdcdc, roughness: 0.72 });
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    for (let i = 0; i < 18; i++) {
-      const s = rnd(0.8, 3.4); let x, z; do { x = rnd(-18, 18); z = rnd(-18, 18); } while (Math.hypot(x, z) < 6);
-      const y = rnd(s * 0.5 + 0.5, Math.min(5.0, 1.2 + s * 1.3));
-      const m = new THREE.Mesh(geo, cm); m.castShadow = true; m.receiveShadow = true; m.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6)); cubes.group.add(m);
-      cubes.items.push({ m, s, bx: x, by: y, bz: z, x, y, z, ph: rnd(0, 6), spin: new THREE.Vector3(rnd(-0.12, 0.12), 0, rnd(-0.12, 0.12)), boost: 0 });
+  const CM = { fill: new THREE.MeshBasicMaterial({ color: 0x050505 }), edge: new THREE.MeshBasicMaterial({ color: 0xf2f2ee }) };
+  const CW = 0xf2f2ee, CK = 0x050505;
+  const CL = [
+    { bg: 0x000000, fn: 60, ff: 160, floor: 1, wall: 1, fill: CW, edge: 0x111111, slit: 0, pitch: 0.2 },    // B1 등고선 바닥과 선의 벽
+    { bg: 0x000000, fn: 40, ff: 120, floor: 0, wall: 0, fill: CK, edge: CW, slit: 1, pitch: 0.2 },          // B2 큐브의 터널
+    { bg: 0xf0f0ec, fn: 30, ff: 120, floor: 3, wall: 0, fill: CW, edge: CK, slit: 0, pitch: 0.2 },          // B3 반전 종이 등고선
+    { bg: 0x000000, fn: 50, ff: 130, floor: 1, wall: 2, fill: CK, edge: CW, slit: 0, pitch: 0.2 },          // B4 선으로만 그린 방
+    { bg: 0x000000, fn: 30, ff: 100, floor: 0, wall: 0, fill: CK, edge: CW, slit: 0, pitch: 0.42 },         // B5 솟아오르는 소용돌이
+    { bg: 0x000000, fn: 40, ff: 130, floor: 6, wall: 0, fill: CK, edge: CW, slit: 0, pitch: 0.2 },          // B6 떠 있는 큐브와 흐르는 바닥
+  ];
+  const mkContour = (pts, inv, band, size = 70, N = 1024) => {
+    const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data, bg = inv ? 240 : 6, fg = inv ? 8 : 245;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = (i / N - 0.5) * size, z = (j / N - 0.5) * size; let v = 0;
+      for (const q of pts) v += q[2] / (Math.hypot(x - q[0], z - q[1]) + 1.4);
+      v += 0.9 * Math.sin(x * 0.16 + Math.sin(z * 0.11) * 2.0) + 0.7 * Math.sin(z * 0.2 + x * 0.05) + 0.6 * Math.sin((x + z) * 0.1);
+      const f = (v * 3.2) % 1, line = Math.min(f, 1 - f) < band, k = (i + j * N) * 4, val = line ? fg : bg; d[k] = d[k + 1] = d[k + 2] = val; d[k + 3] = 255;
     }
+    g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  };
+  const mkWall = inv => {
+    const c = document.createElement('canvas'); c.width = 2048; c.height = 512; const g = c.getContext('2d');
+    g.fillStyle = inv ? '#050505' : '#f4f4f0'; g.fillRect(0, 0, 2048, 512); g.strokeStyle = inv ? '#f4f4f0' : '#111'; g.lineWidth = 3; g.lineJoin = 'round';
+    for (let x = 0; x < 2048; x += 64) for (let y = 330; y < 512; y += 36) g.strokeRect(x + ((y / 36) % 2) * 32, y, 64, 36);
+    const fr = (x, y, w, h) => { g.strokeRect(x, y, w, h); g.strokeRect(x + 8, y + 8, w - 16, h - 16); };
+    for (let i = 0; i < 16; i++) { const x = 40 + i * 124 + rnd(-10, 10); if (i % 4 === 1) { g.strokeRect(x, 120, 70, 210); g.beginPath(); g.arc(x + 35, 120, 35, Math.PI, 0); g.stroke(); g.strokeRect(x + 10, 160, 50, 70); g.beginPath(); g.arc(x + 58, 235, 4, 0, 6.3); g.stroke(); } else fr(x, rnd(80, 140), rnd(60, 120), rnd(70, 130)); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  };
+  {
+    const G = cubes.group, tt = 0.04, h = 0.5;
+    const fb = new THREE.BoxGeometry(0.985, 0.985, 0.985), ex = new THREE.BoxGeometry(1, tt, tt), ey = new THREE.BoxGeometry(tt, 1, tt), ez = new THREE.BoxGeometry(tt, tt, 1);
+    for (let i = 0; i < 18; i++) {
+      const m = new THREE.Group(); m.add(new THREE.Mesh(fb, CM.fill));
+      for (const a of [-1, 1]) for (const b of [-1, 1]) { const x = new THREE.Mesh(ex, CM.edge); x.position.set(0, a * h, b * h); const y = new THREE.Mesh(ey, CM.edge); y.position.set(a * h, 0, b * h); const z = new THREE.Mesh(ez, CM.edge); z.position.set(a * h, b * h, 0); m.add(x, y, z); }
+      m.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6)); G.add(m);
+      cubes.items.push({ m, s0: rnd(0.9, 2.8), s: 1.5, bx: 0, by: 3, bz: -10, x: 0, y: 3, z: -10, ph: rnd(0, 6), spin: new THREE.Vector3(rnd(-0.12, 0.12), 0, rnd(-0.12, 0.12)), boost: 0 });
+    }
+    cubes.floor = new THREE.Mesh(new THREE.PlaneGeometry(70, 70), new THREE.MeshBasicMaterial({ color: 0xffffff })); cubes.floor.rotation.x = -Math.PI / 2; G.add(cubes.floor);
+    cubes.dark = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshBasicMaterial({ color: 0x030303 })); cubes.dark.rotation.x = -Math.PI / 2; cubes.dark.position.y = -0.01; G.add(cubes.dark);
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({ opacity: 0.85 })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.012; sh.receiveShadow = true; G.add(sh);
+    cubes.wallM = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide }); cubes.wall = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 13, 64, 1, true), cubes.wallM); cubes.wall.position.y = 5.5; G.add(cubes.wall);
+    cubes.slit = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 4), new THREE.MeshBasicMaterial({ color: 0xffffff })); cubes.slit.position.set(0, 2, -60); G.add(cubes.slit);
   }
-  cubes.enter = function () { this.dissolve = 0; this.t = 0; };
+  cubes.build = function () {                                       // 처음 들어올 때 한 번만 (전환의 어둠 속에서)
+    if (this.built) return; this.built = true;
+    this.tex = { 1: mkContour([[-3, -7, 3], [1.5, -9, 3], [4, -6, 3], [-6, -11, 2.6], [8, -12, 2.4]], false, 0.05), 3: mkContour([[-4, -8, 3], [2, -11, 3], [6, -7, 2.5], [-8, -14, 2.6]], true, 0.05), 6: mkContour(Array.from({ length: 9 }, () => [rnd(-12, 12), rnd(-22, -3), rnd(1.5, 3)]), false, 0.045) };
+    this.wtex = [null, mkWall(false), mkWall(true)];
+  };
+  cubes.layout = function (L) {
+    const it = this.items, N = it.length;
+    it.forEach((c, i) => {
+      let x, y, z, k = 1;
+      if (L === 0) { x = rnd(-12, 12); z = rnd(-20, -3); k = 0.9; y = c.s0 * k * 0.5 + 0.3; }
+      else if (L === 1) { const side = i % 2 ? 1 : -1; z = -3 - i * 1.3; x = side * Math.max(2.8, 5.5 - i * 0.12 + rnd(0, 2.5)); y = 1.5 + rnd(0, 4) * (1 - i / 24); k = 1.05 - i * 0.035; }
+      else if (L === 2) { x = rnd(-14, 14); y = rnd(3, 9); z = rnd(-24, -6); k = 0.9; }
+      else if (L === 3) { x = rnd(-14, 14); y = rnd(1.5, 8); z = rnd(-22, -4); k = 0.9; }
+      else if (L === 4) { const a = i * 0.9, r = 3.5 + i * 0.35; x = Math.cos(a) * r; y = 0.8 + i * 0.45; z = -11 + Math.sin(a) * r * 0.9; k = 1 - i * 0.02; }
+      else { x = rnd(-12, 12); y = rnd(2.5, 6); z = rnd(-22, -3); k = 1; }
+      c.bx = x; c.by = y; c.bz = z; c.x = x; c.y = y; c.z = z; c.s = c.s0 * k; c.boost = 0;
+    });
+  };
+  cubes.setLook = function (L) {
+    const c = CL[L]; this.look = L; this.tLook = this.t; this.pitch = c.pitch;
+    CM.fill.color.setHex(c.fill); CM.edge.color.setHex(c.edge);
+    const ft = this.tex[c.floor]; this.floor.visible = !!ft; if (ft) this.floor.material.map = ft, this.floor.material.needsUpdate = true;
+    this.dark.visible = !ft; this.wall.visible = c.wall > 0; if (c.wall) { this.wallM.map = this.wtex[c.wall]; this.wallM.needsUpdate = true; }
+    this.slit.visible = !!c.slit; this.layout(L);
+  };
+  cubes.enter = function () { this.build(); this.dissolve = 0; this.dp = 0; this.t = 0; this.fl = -1; this.cool = 0; this.runT = 0; this.oi = 0; this.group.visible = true; this.setLook(this.ord[0]); };
+  cubes.next = function (L) {
+    if (this.fl >= 0) return; this.pend = L; this.fl = 0; this.group.children.forEach(o => { if (o !== this.floor && o !== this.dark) o.visible = false; }); this.floor.visible = false; this.dark.visible = false;
+  };
   cubes.update = function (dt, st) {
-    this.t += dt; const H = st.H, P = st.P, d = this.dissolve;
+    this.t += dt; const H = st.H, P = st.P, d = this.dissolve, dp = this.dp;
+    if (this.fl >= 0) {                                             // 얼굴이 바뀌는 순간: 번쩍임
+      this.fl += dt; const q = Math.floor(this.fl / 0.1), c = [0x000000, 0xf0f0ec, 0x000000, 0xf0f0ec][Math.min(3, q)]; scene.background.setHex(c); fog.color.setHex(c);
+      if (this.fl >= 0.42) { this.fl = -1; this.group.children.forEach(o => { o.visible = true; }); this.setLook(this.pend); }
+      return;
+    }
+    this.runT = H.run > 0.6 ? this.runT + dt : Math.max(0, this.runT - dt * 2); this.cool = Math.max(0, this.cool - dt);
+    if (d < 0.05 && this.cool <= 0) {
+      let to = -1;
+      if (this.runT > 3 && this.look !== 1) to = 1;                                     // 달리면 큐브가 터널처럼 갈라진다
+      else if (st.still > 6 && this.look !== 4) to = 4;                                 // 가만히 있으면 머리 위로 소용돌이
+      else if (this.t - this.tLook > 22) to = this.ord[++this.oi % this.ord.length];    // 때가 되면 다음 얼굴
+      if (to >= 0) { this.cool = 9; this.runT = 0; this.next(to); return; }
+    }
+    const c = CL[this.look], k = 1 - Math.exp(-3 * dt), bg = new THREE.Color(c.bg).lerp(new THREE.Color(0), dp);
+    scene.background.copy(bg); fog.color.copy(bg); fog.near = c.fn * (1 - 0.85 * dp); fog.far = c.ff * (1 - 0.8 * dp); if (ambient) ambient.intensity = 0.05;
     for (const it of this.items) {
       const dx = H.x - it.x, dz = H.z - it.z, dist = Math.hypot(dx, dz) || 0.01, R = 3.2 + it.s * 0.8;
       let near = 0;
       if (dist < R) { near = 1 - dist / R; it.x -= dx / dist * (R - dist) * 1.4 * dt; it.z -= dz / dist * (R - dist) * 1.4 * dt; }         // 가까이 가면 피한다
-      else if (st.still > 6 && dist > R + 1) { it.x += dx / dist * 0.4 * dt; it.z += dz / dist * 0.4 * dt; }                                   // 가만히 있으면 다가온다
+      else if (st.still > 6 && dist > R + 1 && this.look !== 4) { it.x += dx / dist * 0.4 * dt; it.z += dz / dist * 0.4 * dt; }              // 가만히 있으면 다가온다
       else { it.x += (it.bx - it.x) * 0.12 * dt; it.z += (it.bz - it.z) * 0.12 * dt; }
-      it.x = clamp(it.x, -23, 23); it.z = clamp(it.z, -23, 23);
+      it.x = clamp(it.x, -28, 28); it.z = clamp(it.z, -28, 28);
       it.boost += (near * 4 - it.boost) * (1 - Math.exp(-2 * dt));
       it.y = it.by + Math.sin(this.t * 0.4 + it.ph) * 0.35 + near * 0.6 + d * 4;
       it.m.position.set(it.x, it.y, it.z);
@@ -374,7 +448,7 @@ export function createSpaces(THREE, scene, world, Figure) {
   const SET = {
     void:  { fog: [20, 64], amb: 0.012, floor: true,  floorColor: 0x858585 },
     hall:  { fog: [10, 52], amb: 0.075,  floor: false },
-    cubes: { fog: [26, 90], amb: 0.26,  floor: true,  floorColor: 0x9c9c9c },
+    cubes: { fog: [60, 160], amb: 0.05, floor: false },
     core:  { fog: [9, 50],  amb: 0.01,  floor: false },
     office: { fog: [10, 125], amb: 0.9, floor: false },
     ink: { fog: [16, 52], amb: 0.1, floor: false },
@@ -382,15 +456,15 @@ export function createSpaces(THREE, scene, world, Figure) {
   function apply(id) {
     const c = SET[id];
     hall.group.visible = id === 'hall'; cubes.group.visible = id === 'cubes'; core.group.visible = id === 'core'; office.group.visible = id === 'office'; ink.group.visible = id === 'ink';
-    world.renderer.toneMapping = id === 'ink' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-    world.cfg.intensity = id === 'ink' ? 70 : I0; world.spot.angle = id === 'ink' ? 1.15 : A0;
+    const flat = id === 'ink' || id === 'cubes'; world.renderer.toneMapping = flat ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    world.cfg.intensity = id === 'ink' ? 70 : id === 'cubes' ? 700 : I0; world.spot.angle = id === 'ink' ? 1.15 : id === 'cubes' ? 1.2 : A0;
     if (id !== 'ink') ink.S.forEach(g => { const u = g.userData; if (u) for (const key of ['m', 'a', 'b']) if (u[key]) u[key].root.visible = false; });
     if (id !== 'office') { fog.color.setHex(0); scene.background.setHex(0); office.figs.forEach(g => { g.f.root.visible = false; g.on = false; }); }
     world.floor.visible = c.floor; if (c.floorColor) world.floor.material.color.setHex(c.floorColor);
     fog.near = c.fog[0]; fog.far = c.fog[1]; if (ambient) ambient.intensity = c.amb;
   }
   /* 큐브 방이 분해될 때: 방이 서서히 어두워진다 */
-  function dissolveLook(p) { if (ambient) ambient.intensity = SET.cubes.amb * (1 - p); fog.near = SET.cubes.fog[0] * (1 - 0.6 * p); fog.far = SET.cubes.fog[1] * (1 - 0.5 * p); }
+  function dissolveLook(p) { cubes.dp = p; }
 
   return {
     hall, cubes, core, office, ink, apply, dissolveLook,
