@@ -548,12 +548,12 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
   };
   slit.enter = function () {
     this.active = true; this.t = 0; this.L = 0; this.state = 'press'; this.frozenT = 0; this.stepT = 0; this.gap = 0.8; this.done = false; this.seed(); this.drawFeet(false);
-    this.wall.position.y = this.gap + 4;
+    this.wall.position.y = this.gap + 4; if (audio && audio.slitMode) audio.slitMode(audio.slitCur ?? 0);
   };
-  slit.leave = function () { if (!this.active) return; this.active = false; if (audio) { audio.crowd(0, 0.05); audio.hush(1, 0.3); } };
+  slit.leave = function () { if (!this.active) return; this.active = false; if (audio) { audio.slitBed(0, 0.05); audio.hush(1, 0.3); } };
   slit.freeze = function () {
     this.state = 'frozen'; this.frozenT = 0; this.L = 0;
-    if (audio) { audio.crowd(0, 0.03); audio.thud(); audio.hush(0.3, 0.9); }                // 뚝 — 소리가 끊긴다
+    if (audio) { audio.slitBed(0, 0.03); audio.thud(0.3); audio.hush(0.3, 0.9); }                // 뚝 — 소리가 끊긴다
     this.drawFeet(true); this.int.forEach(g => { g.visible = false; });
   };
   slit.update = function (dt, st) {
@@ -567,9 +567,9 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
       }
       this.drawFeet(false); this.intruder(dt);
       if (audio) {
-        audio.crowd(this.L, 0.4);
+        audio.slitBed(this.L, 0.4);
         this.stepT -= dt;
-        if (this.stepT <= 0) { this.stepT = lerp(0.6, 0.09, this.L) * rnd(0.6, 1.3); const w = this.W[Math.floor(Math.random() * this.W.length)]; audio.step(clamp(w.x, -9, 9), this.zWall - 2, Math.random() < 0.5 ? 0 : 1, 0.5 + this.L * 0.9, 'shadow'); }
+        if (this.stepT <= 0) { this.stepT = lerp(0.6, 0.09, this.L) * rnd(0.6, 1.3); const w = this.W[Math.floor(Math.random() * this.W.length)]; audio.slitStep(clamp(w.x, -9, 9), this.zWall - 2, Math.random() < 0.5 ? 0 : 1, 0.5 + this.L * 0.9); }
       }
       if (this.t > 25 && st.still > 8) this.freeze();                                        // 충분히 버티고 가만히 있으면 모두 멈춘다
     } else {

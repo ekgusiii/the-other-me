@@ -313,11 +313,84 @@ export function createAudio() {
   // 전체 음량을 줄이거나 되돌린다 (0~1)
   api.hush = (v, tc = 0.2) => { if (!ctx) return; const t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(0.9 * v, t, tc); };
   // 소음이 끊기는 순간의 낮은 타격
-  api.thud = () => {
+  api.thud = (v = 1) => {
     if (!ctx) return; const t = ctx.currentTime, o = ctx.createOscillator(); o.type = 'sine';
     o.frequency.setValueAtTime(75, t); o.frequency.exponentialRampToValueAtTime(26, t + 0.5);
-    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.8, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.8 * v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
     o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.7);
+  };
+
+  /* ---- 6번 방: ASMR 식 공간음향 — 여섯 가지 질감 (N 키로 바꿔 들어볼 수 있다) ---- */
+  api.slitNames = ['또각 · 발소리', '속삭임', '옷깃 스치는 소리', '먼 군중', '숨과 심장', '빗방울 발소리'];
+  let sm = 0, sb = null, slv = 0, sTimer = null, heartOn = false, tapBuf = null;
+  const bq = (type, f, q = 0.7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+  const SC = [0.5, 0.6, 0.45, 0.65, 0.5, 0.5];
+  const loopSrc = (sec, type) => { const s = ctx.createBufferSource(); s.buffer = noiseBuffer(sec, type); s.loop = true; s.start(); return s; };
+  const ensureSB = () => {
+    if (sb || !ctx) return sb;
+    sb = { g: [0, 1, 2, 3, 4, 5].map(() => { const g = ctx.createGain(); g.gain.value = 0; g.connect(master); return g; }) };
+    tapBuf = noiseBuffer(0.08, 'white');
+    // 0 · 방의 낮은 숨결 (발소리는 이벤트로)
+    { const s = loopSrc(6, 'brown'), f = bq('lowpass', 260); s.connect(f); f.connect(sb.g[0]); }
+    // 1 · 속삭임: 세 목소리가 귀 주위를 천천히 돈다
+    for (let v = 0; v < 3; v++) {
+      const s = loopSrc(5 + v, 'white'), f1 = bq('bandpass', 650 + v * 140, 2.2), f2 = bq('bandpass', 1800 + v * 280, 2.6), f3 = bq('highpass', 5200, 0.5), ga = ctx.createGain(); ga.gain.value = 0.5;
+      const o = ctx.createOscillator(); o.frequency.value = 3.3 + v * 1.9; const og = ctx.createGain(); og.gain.value = 0.45; o.connect(og); og.connect(ga.gain); o.start();
+      const o2 = ctx.createOscillator(); o2.frequency.value = 0.21 + v * 0.1; const og2 = ctx.createGain(); og2.gain.value = 0.3; o2.connect(og2); og2.connect(ga.gain); o2.start();
+      const hf = ctx.createGain(); hf.gain.value = 0.12; f3.connect(hf); hf.connect(ga);
+      s.connect(f1); s.connect(f2); s.connect(f3); f1.connect(ga); f2.connect(ga);
+      const pn = panner(-3 + v * 3, -2.5, 2, 1.2);
+      if (pn.positionX) { const lo = ctx.createOscillator(); lo.frequency.value = 0.05 + v * 0.03; const lg = ctx.createGain(); lg.gain.value = 3; lo.connect(lg); lg.connect(pn.positionX); lo.start(); }
+      ga.connect(pn); pn.connect(sb.g[1]); pn.connect(reverb);
+    }
+    // 2 · 옷깃: 아주 고운 공기 + 이벤트로 천이 스친다
+    { const s = loopSrc(5, 'white'), f = bq('bandpass', 7200, 0.5), g = ctx.createGain(); g.gain.value = 0.05; s.connect(f); f.connect(g); g.connect(sb.g[2]); }
+    // 3 · 먼 군중: 넓고 부드러운 웅성임, 울림이 많다
+    for (const sx of [-7, 7]) {
+      const s = loopSrc(6, 'white'), f = bq('bandpass', 480, 0.5), f2 = bq('lowpass', 1100), ga = ctx.createGain(); ga.gain.value = 0.6;
+      const o = ctx.createOscillator(); o.frequency.value = 0.13 + Math.random() * 0.1; const og = ctx.createGain(); og.gain.value = 0.3; o.connect(og); og.connect(ga.gain); o.start();
+      s.connect(f); f.connect(f2); f2.connect(ga); const pn = panner(sx, -12, 3, 1.0); ga.connect(pn); pn.connect(sb.g[3]); const rg = ctx.createGain(); rg.gain.value = 1.4; pn.connect(rg); rg.connect(reverb);
+    }
+    // 4 · 숨: 천천히 들이쉬고 내쉰다 (심장은 스케줄러)
+    { const s = loopSrc(5, 'white'), f = bq('bandpass', 720, 0.9), f2 = bq('lowpass', 2000), ga = ctx.createGain(); ga.gain.value = 0.5;
+      const o = ctx.createOscillator(); o.frequency.value = 0.21; const og = ctx.createGain(); og.gain.value = 0.5; o.connect(og); og.connect(ga.gain); o.start();
+      s.connect(f); f.connect(f2); f2.connect(ga); ga.connect(sb.g[4]); }
+    // 5 · 빗방울 발소리: 스케줄러가 작은 톡톡 소리를 뿌린다
+    return sb;
+  };
+  const tap = (pan, g, f, dur = 0.03) => {
+    const t = ctx.currentTime, nb = ctx.createBufferSource(); nb.buffer = tapBuf; const bf = bq('bandpass', f, 3), eg = ctx.createGain(), sp = ctx.createStereoPanner();
+    eg.gain.setValueAtTime(0, t); eg.gain.linearRampToValueAtTime(g, t + 0.002); eg.gain.exponentialRampToValueAtTime(0.0008, t + dur); sp.pan.value = pan;
+    nb.connect(bf); bf.connect(eg); eg.connect(sp); sp.connect(master); sp.connect(reverb); nb.start(t); nb.stop(t + dur + 0.02);
+  };
+  const beat = (f, g, dur) => { const t = ctx.currentTime, o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.6, t + dur); const ga = ctx.createGain(); ga.gain.setValueAtTime(0, t); ga.gain.linearRampToValueAtTime(g, t + 0.012); ga.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(ga); ga.connect(master); o.start(t); o.stop(t + dur + 0.05); };
+  const heart = () => { if (!heartOn) return; beat(62, 0.5 * Math.min(1, slv + 0.2), 0.16); setTimeout(() => beat(52, 0.34 * Math.min(1, slv + 0.2), 0.14), 230); setTimeout(heart, 60000 / (56 + slv * 48)); };
+  const sched = () => {
+    if (!ctx) return; if (slv < 0.02) return;
+    if (sm === 5) { const lam = slv * 0.9 + 0.05; let n = Math.floor(lam) + (Math.random() < lam % 1 ? 1 : 0); while (n-- > 0) tap(Math.random() * 2 - 1, (0.06 + Math.random() * 0.1) * (0.5 + slv), 1800 + Math.random() * 3200, 0.02 + Math.random() * 0.03); }
+    if (sm === 4 && !heartOn) { heartOn = true; heart(); }
+    if (sm !== 4) heartOn = false;
+  };
+  api.slitBed = (lv, tc = 0.4) => {
+    if (!ctx || !ensureSB()) return; slv = Math.max(0, Math.min(1, lv)); const t = ctx.currentTime;
+    sb.g.forEach((g, m) => g.gain.setTargetAtTime(m === sm ? slv * SC[m] : 0, t, tc));
+    if (!sTimer) sTimer = setInterval(sched, 50);
+    if (slv < 0.02) heartOn = false;
+  };
+  api.slitMode = m => { sm = ((m % 6) + 6) % 6; heartOn = false; if (ctx) api.slitBed(slv, 0.25); return sm; };
+  api.slitStep = (x, z, foot = 0, gain = 1) => {
+    if (!ctx) return; const t = ctx.currentTime, p = panner(x, z, 3.5, 0.8), out = ctx.createGain();
+    const lpf = [1700, 380, 520, 300, 440, 700][sm], lvl = [0.5, 0.3, 0.3, 0.22, 0.36, 0.2][sm] * gain;
+    out.gain.value = lvl; out.connect(p); p.connect(master); p.connect(reverb);
+    const nb = ctx.createBufferSource(); nb.buffer = tapBuf; const nf = bq(sm === 0 ? 'bandpass' : 'lowpass', sm === 0 ? 2300 : lpf, sm === 0 ? 1.4 : 0.6), ng = ctx.createGain();
+    ng.gain.setValueAtTime(0, t); ng.gain.linearRampToValueAtTime(sm === 0 ? 0.8 : 0.5, t + 0.003); ng.gain.exponentialRampToValueAtTime(0.001, t + (sm === 0 ? 0.035 : 0.09));
+    nb.connect(nf); nf.connect(ng); ng.connect(out); nb.start(t); nb.stop(t + 0.1);
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(sm === 0 ? 190 : 120, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.09);
+    const og = ctx.createGain(); og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(0.5, t + 0.004); og.gain.exponentialRampToValueAtTime(0.001, t + 0.12); o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.14);
+    if (sm === 2) { const cb = ctx.createBufferSource(); cb.buffer = noiseBuffer(0.4, 'white'); const cf = bq('bandpass', 1800, 1.0), cg = ctx.createGain();
+      cf.frequency.setValueAtTime(1500, t); cf.frequency.exponentialRampToValueAtTime(3600, t + 0.3); cg.gain.setValueAtTime(0, t); cg.gain.linearRampToValueAtTime(0.5, t + 0.08); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      cb.connect(cf); cf.connect(cg); cg.connect(out); cb.start(t); cb.stop(t + 0.4); }
+    setTimeout(() => p.disconnect(), 800);
   };
 
   api.listener = (pos, dir) => {
