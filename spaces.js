@@ -548,7 +548,7 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
     core:  { fog: [9, 50],  amb: 0.01,  floor: false },
     office: { fog: [10, 125], amb: 0.9, floor: false },
     ink: { fog: [16, 52], amb: 0.1, floor: false },
-    slit: { fog: [26, 80], amb: 0.7, floor: false },
+    slit: { fog: [3, 17], amb: 0.7, floor: false },
   };
   function apply(id) {
     const c = SET[id];
