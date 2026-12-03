@@ -71,7 +71,7 @@ function updateHero(dt) {
   else if (space === 'cubes') { H.x = clamp(H.x, -24, 24); H.z = clamp(H.z, -24, 24); }
   else if (space === 'office') { const lx = spaces.office.limX; H.x = clamp(H.x, -lx, lx); H.z = clamp(H.z, -85, 14); spaces.office.collide(H); }
   else if (space === 'ink') { H.x = clamp(H.x, spaces.ink.limL, 14); H.z = clamp(H.z, -12, 14); }
-  else if (space === 'slit') { H.x = clamp(H.x, -1.1, 1.1); H.z = clamp(H.z, -2.4, 4.5); }
+  else if (space === 'slit') { H.x = clamp(H.x, -1.1, 1.1); H.z = clamp(H.z, -0.3, 3.6); }
   else {
     const lim = space === 'core' ? 26 : FLOOR, r = Math.hypot(H.x, H.z); if (r > lim) { H.x *= lim / r; H.z *= lim / r; }
     if (space === 'core' && r < 3.3) { H.x *= 3.3 / (r || 1); H.z = r ? H.z * 3.3 / r : 3.3; }                 // 받침대는 지나갈 수 없다
@@ -631,7 +631,7 @@ function shiftAll(nx, nz) {                                  // 그림자와의 
 }
 function startTrans(to, kind = 'dark') { if (!trans) trans = { to, kind, t: 0, done: false }; else if (kind === 'quick' && trans.done) trans = { to, kind, t: 0, done: false }; }
 function doSwap(to) {
-  const at = { hall: [0, 8], cubes: [0, 16], core: [0, 18], office: [0, 12], ink: [0, 10], slit: [0, 3], void: [0, 0] }[to];
+  const at = { hall: [0, 8], cubes: [0, 16], core: [0, 18], office: [0, 12], ink: [0, 10], slit: [0, 2.8], void: [0, 0] }[to];
   shiftAll(at[0], at[1]); H.yaw = Math.PI; lastYaw = H.yaw; world.cam.yaw = 0;
   { const V = { office: [0.16, 7, 55], ink: [0.14, 8, 50], slit: [0.45, 5.5, 66] }[to] || [0.58, 9.5, 48]; world.cam.pitch = V[0]; world.cam.dist = V[1]; world.camera.fov = V[2]; world.camera.updateProjectionMatrix(); }
   space = to; spaceT = 0; leadAt = 10; spaces.apply(to); zones.forEach(z => { z.g.visible = to === 'void'; });

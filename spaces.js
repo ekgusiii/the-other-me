@@ -470,7 +470,7 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
 
 
   /* ---------- 틈의 방 (6번): 소음 공세 → 정지 ---------- */
-  const slit = { group: new THREE.Group(), t: 0, L: 0, state: 'press', frozenT: 0, stepT: 0, gap: 0.6, done: false, W: [], zWall: -5, active: false };
+  const slit = { group: new THREE.Group(), t: 0, L: 0, state: 'press', frozenT: 0, stepT: 0, gap: 0.8, done: false, W: [], zWall: -3.2, active: false };
   slit.group.visible = false; scene.add(slit.group);
   {
     const G = slit.group, WH = 0xeeeeee;
@@ -484,15 +484,48 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
     slit.wall = new THREE.Mesh(new THREE.BoxGeometry(3.5, 8, 0.4), M(0xe6e6e6)); slit.wall.position.set(0, slit.gap + 4, slit.zWall); slit.wall.receiveShadow = true; G.add(slit.wall);
     // 틈 너머의 눈부신 바닥
     const far = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), new THREE.MeshBasicMaterial({ color: 0xffffff })); far.rotation.x = -Math.PI / 2; far.position.set(0, 0.001, slit.zWall - 31); G.add(far);
-    // 발들: 신발 + 정강이. 번짐은 반투명한 잔상 두 겹으로
-    const shoe = new THREE.BoxGeometry(0.32, 0.09, 0.12), heel = new THREE.BoxGeometry(0.1, 0.15, 0.1), shin = new THREE.CylinderGeometry(0.04, 0.05, 1.1, 8);
-    const mats = [0, 1, 2].map(i => new THREE.MeshBasicMaterial({ color: 0x050505, transparent: i > 0, opacity: i === 0 ? 1 : i === 1 ? 0.3 : 0.14, depthWrite: i === 0 }));
-    const mkFoot = () => {
-      const copies = mats.map(m => { const g = new THREE.Group(); const a = new THREE.Mesh(shoe, m), b = new THREE.Mesh(heel, m), c = new THREE.Mesh(shin, m); a.position.y = 0.045; b.position.set(-0.09, 0.13, 0); c.position.set(-0.09, 0.66, 0); g.add(a, b, c); g.scale.setScalar(1.5); G.add(g); return g; });
-      return copies;
+    // 발들: 실제 비율의 신발과 바지 (구두·운동화·하이힐·부츠·로퍼). 번짐은 반투명한 잔상 세 겹으로
+    const prof = pts => { const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) { const p = pts[i]; if (p.length === 4) sh.quadraticCurveTo(p[0], p[1], p[2], p[3]); else sh.lineTo(p[0], p[1]); } return sh; };
+    const shoeGeo = (shape, width) => {
+      const g = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: true, bevelThickness: 0.016, bevelSize: 0.016, bevelSegments: 3, curveSegments: 14 });
+      g.translate(0, 0, -width / 2); const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const t = clamp((p.getX(i) + 0.09) / 0.32, 0, 1), f = 0.72 + 0.28 * Math.sin(Math.PI * Math.pow(t, 0.8)) * (1 - 0.35 * t * t); p.setZ(i, p.getZ(i) * f); }
+      g.computeVertexNormals(); return g;
     };
-    slit.int = mkFoot(); slit.int.forEach((g, k) => { g.visible = k === 0; });                      // 복도 안으로 슬쩍 들어오는 발
-    for (let i = 0; i < 18; i++) slit.W.push({ x: 0, z: 0, dir: 1, sp: 1, ph: 0, st: 0.5, feet: [mkFoot(), mkFoot()], on: true });
+    const SHAPES = {
+      dress: prof([[-0.08, 0.0], [0.19, 0.0], [0.24, 0.0, 0.245, 0.03], [0.245, 0.045, 0.2, 0.062], [0.12, 0.085, 0.06, 0.1], [0.04, 0.14, 0.03, 0.15], [-0.06, 0.15], [-0.085, 0.07]]),
+      sneak: prof([[-0.085, 0.0], [0.2, 0.0], [0.245, 0.005, 0.25, 0.04], [0.25, 0.07, 0.19, 0.085], [0.11, 0.1, 0.06, 0.12], [0.045, 0.16, 0.03, 0.17], [-0.065, 0.17], [-0.09, 0.08]]),
+      heel: prof([[-0.08, 0.1], [-0.078, 0.0], [-0.056, 0.0], [-0.046, 0.075], [0.04, 0.05, 0.11, 0.018], [0.2, 0.012], [0.235, 0.012, 0.228, 0.032], [0.15, 0.05], [0.07, 0.075], [0.04, 0.12, 0.025, 0.15], [-0.06, 0.15]]),
+      boot: prof([[-0.08, 0.0], [0.2, 0.0], [0.245, 0.0, 0.25, 0.04], [0.25, 0.06, 0.18, 0.09], [0.1, 0.12, 0.06, 0.15], [0.05, 0.28, 0.04, 0.33], [-0.07, 0.33], [-0.09, 0.1]]),
+    };
+    const GEO = { dress: shoeGeo(SHAPES.dress, 0.1), sneak: shoeGeo(SHAPES.sneak, 0.105), heel: shoeGeo(SHAPES.heel, 0.07), boot: shoeGeo(SHAPES.boot, 0.105) };
+    const SOLE = new THREE.BoxGeometry(0.3, 0.032, 0.1).translate(0.08, 0.016, 0);
+    const legGeo = (rt, rb, h, ox) => {
+      const g = new THREE.CylinderGeometry(rt, rb, h, 22, 6, true); const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + 0.045 * Math.sin(a * 3 + y * 6) + 0.03 * Math.sin(a * 5 - y * 9); p.setX(i, x * k + ox); p.setZ(i, z * k * 0.92); }
+      g.computeVertexNormals(); return g;
+    };
+    const KINDS = [
+      { shoe: 'dress', col: 0x080808, leg: [0.072, 0.098, 0.95], ly: 0.075, lcol: 0x151515 },
+      { shoe: 'sneak', col: 0x1b1b1b, leg: [0.07, 0.092, 0.95], ly: 0.1, lcol: 0x30343a, sole: 0xc8c8c8 },
+      { shoe: 'heel', col: 0x0a0a0a, leg: [0.032, 0.046, 0.95], ly: 0.14, lcol: 0x8a8a8a },
+      { shoe: 'boot', col: 0x0c0c0c, leg: [0.078, 0.092, 0.7], ly: 0.31, lcol: 0x1a1a1a },
+      { shoe: 'dress', col: 0x101010, leg: [0.07, 0.082, 0.7], ly: 0.28, lcol: 0x202020, ankle: 0x7e7e7e },
+    ];
+    const mkFoot = kind => {
+      const K = KINDS[kind === undefined ? 0 : kind];
+      return [1, 0.3, 0.14].map((op, i) => {
+        const M = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, transparent: i > 0, opacity: op, depthWrite: i === 0 });
+        const g = new THREE.Group(), foot = new THREE.Group(); foot.position.set(-0.015, 0.1, 0);
+        const sh = new THREE.Mesh(GEO[K.shoe], M(K.col)); sh.position.set(0.015, -0.1, 0); foot.add(sh);
+        if (K.sole) { const so = new THREE.Mesh(SOLE, M(K.sole)); so.position.set(0.015 - 0.0, -0.1, 0); foot.add(so); }
+        if (K.ankle) { const an = new THREE.Mesh(legGeo(0.034, 0.04, 0.2, 0), M(K.ankle)); an.position.set(0, 0.07, 0); foot.add(an); }
+        const leg = new THREE.Mesh(legGeo(K.leg[0], K.leg[1], K.leg[2], 0), M(K.lcol)); leg.position.set(-0.015, K.ly + K.leg[2] / 2, 0);
+        g.add(foot, leg); g.scale.setScalar(1.7); g.userData.foot = foot; G.add(g); return g;
+      });
+    };
+    slit.int = mkFoot(0); slit.int.forEach((g, k) => { g.visible = k === 0; });                      // 복도 안으로 슬쩍 들어오는 발
+    for (let i = 0; i < 18; i++) slit.W.push({ x: 0, z: 0, dir: 1, sp: 1, ph: 0, st: 0.5, feet: (() => { const k = Math.floor(Math.random() * 5); return [mkFoot(k), mkFoot(k)]; })(), on: true });
   }
   slit.seed = function () {
     this.W.forEach((w, i) => { w.dir = Math.random() < 0.5 ? -1 : 1; w.sp = rnd(1.1, 3.4); w.x = rnd(-4.5, 4.5); w.z = this.zWall - rnd(0.9, 2.6); w.ph = rnd(0, 6.28); w.st = rnd(0.35, 0.62); });
@@ -503,9 +536,9 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
       const zz = frozen ? w.z : w.z + (f ? 0.12 : -0.12);
       w.feet[f].forEach((g, k) => {
         const trail = frozen ? 0 : -w.dir * w.sp * 0.07 * k;
-        g.visible = !frozen || k === 0; g.position.set(fx + trail, lift, zz);
+        g.visible = !frozen || k === 0; g.position.set(fx + trail, lift * 1.4, zz);
         g.rotation.y = frozen ? -Math.PI / 2 : (w.dir > 0 ? 0 : Math.PI);
-        g.rotation.z = frozen ? 0 : -w.dir * 0.05 * Math.sin(ph);
+        g.rotation.z = 0; g.userData.foot.rotation.z = frozen ? 0 : -0.5 * Math.max(0, -Math.sin(ph)) + 0.22 * Math.max(0, Math.sin(ph)) * Math.max(0, Math.cos(ph));
       });
     }
   };
@@ -514,7 +547,7 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
     this.int.forEach(g => { g.position.set(-1.9 + 0.85 * k, Math.max(0, Math.cos(ph)) * 0.08 * k, 0.6 - Math.sin(ph) * 0.15 * k); g.rotation.y = Math.PI / 2; g.visible = k > 0.01 && g === this.int[0]; });
   };
   slit.enter = function () {
-    this.active = true; this.t = 0; this.L = 0; this.state = 'press'; this.frozenT = 0; this.stepT = 0; this.gap = 0.6; this.done = false; this.seed(); this.drawFeet(false);
+    this.active = true; this.t = 0; this.L = 0; this.state = 'press'; this.frozenT = 0; this.stepT = 0; this.gap = 0.8; this.done = false; this.seed(); this.drawFeet(false);
     this.wall.position.y = this.gap + 4;
   };
   slit.leave = function () { if (!this.active) return; this.active = false; if (audio) { audio.crowd(0, 0.05); audio.hush(1, 0.3); } };
@@ -541,7 +574,7 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
       if (this.t > 25 && st.still > 8) this.freeze();                                        // 충분히 버티고 가만히 있으면 모두 멈춘다
     } else {
       this.frozenT += dt;
-      this.gap = 0.6 + 0.8 * sm(this.frozenT / 12); this.wall.position.y = this.gap + 4;       // 정적 속에서 틈이 천천히 열린다
+      this.gap = 0.8 + 0.8 * sm(this.frozenT / 12); this.wall.position.y = this.gap + 4;       // 정적 속에서 틈이 천천히 열린다
       if (this.frozenT > 16) { this.done = true; }
     }
   };
