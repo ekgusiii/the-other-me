@@ -67,7 +67,7 @@ function updateHero(dt) {
   H.vx += ((ix * cy + iz * sy) * max - H.vx) * k; H.vz += ((-ix * sy + iz * cy) * max - H.vz) * k;
   H.x += H.vx * dt; H.z += H.vz * dt; H.speed = Math.hypot(H.vx, H.vz);
   if (space === 'hall') { H.x = clamp(H.x, -3.8, 3.8); H.z = Math.min(H.z, 12); }
-  else if (space === 'cubes') { const r = Math.hypot(H.x, H.z); if (r > 26) { H.x *= 26 / r; H.z *= 26 / r; } }
+  else if (space === 'cubes') { H.x = clamp(H.x, -24, 24); H.z = clamp(H.z, -24, 24); }
   else if (space === 'office') { const lx = spaces.office.limX; H.x = clamp(H.x, -lx, lx); H.z = clamp(H.z, -85, 14); spaces.office.collide(H); }
   else if (space === 'ink') { H.x = clamp(H.x, spaces.ink.limL, 14); H.z = clamp(H.z, -12, 14); }
   else if (space === 'slit') { H.x = clamp(H.x, -5, 5); H.z = clamp(H.z, -7, 4.5); }
@@ -630,9 +630,9 @@ function shiftAll(nx, nz) {                                  // 그림자와의 
 }
 function startTrans(to, kind = 'dark') { if (!trans) trans = { to, kind, t: 0, done: false }; else if (kind === 'quick' && trans.done) trans = { to, kind, t: 0, done: false }; }
 function doSwap(to) {
-  const at = { hall: [0, 8], cubes: [0, 6], core: [0, 18], office: [0, 12], ink: [0, 10], slit: [0, 3], void: [0, 0] }[to];
+  const at = { hall: [0, 8], cubes: [0, 16], core: [0, 18], office: [0, 12], ink: [0, 10], slit: [0, 3], void: [0, 0] }[to];
   shiftAll(at[0], at[1]); H.yaw = Math.PI; lastYaw = H.yaw; world.cam.yaw = 0;
-  { const V = { office: [0.16, 7, 55], ink: [0.14, 8, 50], slit: [0.12, 5.5, 55], cubes: [0.2, 7.5, 88] }[to] || [0.58, 9.5, 48]; world.cam.pitch = V[0]; world.cam.dist = V[1]; world.camera.fov = V[2]; world.camera.updateProjectionMatrix(); }
+  { const V = { office: [0.16, 7, 55], ink: [0.14, 8, 50], slit: [0.12, 5.5, 55] }[to] || [0.58, 9.5, 48]; world.cam.pitch = V[0]; world.cam.dist = V[1]; world.camera.fov = V[2]; world.camera.updateProjectionMatrix(); }
   space = to; spaceT = 0; leadAt = 10; spaces.apply(to); zones.forEach(z => { z.g.visible = to === 'void'; });
   if (to === 'hall') spaces.hall.enter(); if (to === 'cubes') spaces.cubes.enter(); if (to === 'core') spaces.core.enter(); if (to === 'office') spaces.office.enter(); if (to === 'ink') spaces.ink.enter(); if (to === 'slit') spaces.slit.enter();
   if (mode === 'lead') go('rejoin');
@@ -689,7 +689,7 @@ function frame() {
 
   if (space === 'office') { world.cam.yaw = 0; world.cam.pitch = 0.16; world.cam.dist = 7; }                       // 사무실에서는 시점이 고정된다
   else if (space === 'ink') { world.cam.yaw = 0; world.cam.pitch = 0.14; world.cam.dist = 8; }
-  else if (space === 'cubes') { world.cam.yaw = 0; world.cam.pitch += (spaces.cubes.pitch - world.cam.pitch) * Math.min(1, dt * 1.5); world.cam.dist = 7.5; }
+  else if (space === 'cubes' && spaces.cubes.look >= 0) { world.cam.yaw = 0; world.cam.pitch += (spaces.cubes.pitch - world.cam.pitch) * Math.min(1, dt * 1.5); world.cam.dist = 7.5; }
   else if (space === 'slit') { world.cam.yaw = 0; world.cam.pitch = 0.12; world.cam.dist = 5.5; }
   world.updateCamera(dt, H.x, H.z, 4); world.updateLight(dt, H.x, H.z, 1.4);
   world.spot.color.copy(cold).lerp(hot, warm);

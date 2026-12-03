@@ -71,8 +71,8 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
   hall.atDoor = function (H) { return H.z - this.zDoor < 3.4 && Math.abs(H.x) < 3.6; };
 
   /* ---------- 떠 있는 큐브 (여섯 가지 얼굴) ---------- */
-  const cubes = { group: new THREE.Group(), items: [], dissolve: 0, dp: 0, t: 0, look: 0, tLook: 0, fl: -1, pend: 0, cool: 0, pitch: 0.2, built: false, ord: [0, 5, 1, 2, 3, 4], oi: 0, runT: 0 };
-  cubes.group.visible = false; scene.add(cubes.group);
+  const cubes = { group: new THREE.Group(), varG: new THREE.Group(), baseG: new THREE.Group(), items: [], bitems: [], dissolve: 0, dp: 0, t: 0, look: -1, tLook: 0, fl: -1, pend: 0, cool: 0, pitch: 0.2, built: false, ord: [0, 5, 2, 3], oi: 0, runT: 0 };
+  cubes.group.visible = false; scene.add(cubes.group); cubes.group.add(cubes.varG, cubes.baseG);
   const CM = { fill: new THREE.MeshBasicMaterial({ color: 0x050505 }), edge: new THREE.MeshBasicMaterial({ color: 0xf2f2ee }) };
   const CW = 0xf2f2ee, CK = 0x050505;
   const CL = [
@@ -102,7 +102,18 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
     const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
   };
   {
-    const G = cubes.group, tt = 0.04, h = 0.5;
+    { // 기본 얼굴: 빛이 드는 회색 방, 두툼한 회색 큐브들
+      const B = cubes.baseG, room = new THREE.Mesh(new THREE.BoxGeometry(60, 22, 60), new THREE.MeshStandardMaterial({ color: 0x8a8a8a, roughness: 1, side: THREE.BackSide }));
+      room.position.y = 11; room.receiveShadow = true; B.add(room);
+      const cm = new THREE.MeshStandardMaterial({ color: 0xdcdcdc, roughness: 0.72 }), geo = new THREE.BoxGeometry(1, 1, 1);
+      for (let i = 0; i < 18; i++) {
+        const s = rnd(0.8, 3.4); let x, z; do { x = rnd(-18, 18); z = rnd(-18, 18); } while (Math.hypot(x, z) < 6);
+        const y = rnd(s * 0.5 + 0.5, Math.min(5.0, 1.2 + s * 1.3));
+        const m = new THREE.Mesh(geo, cm); m.castShadow = true; m.receiveShadow = true; m.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6)); B.add(m);
+        cubes.bitems.push({ m, s, bx: x, by: y, bz: z, x, y, z, ph: rnd(0, 6), spin: new THREE.Vector3(rnd(-0.12, 0.12), 0, rnd(-0.12, 0.12)), boost: 0 });
+      }
+    }
+    cubes.varG.visible = false; const G = cubes.varG, tt = 0.04, h = 0.5;
     const fb = new THREE.BoxGeometry(0.985, 0.985, 0.985), ex = new THREE.BoxGeometry(1, tt, tt), ey = new THREE.BoxGeometry(tt, 1, tt), ez = new THREE.BoxGeometry(tt, tt, 1);
     for (let i = 0; i < 18; i++) {
       const m = new THREE.Group(); m.add(new THREE.Mesh(fb, CM.fill));
@@ -134,47 +145,59 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
       c.bx = x; c.by = y; c.bz = z; c.x = x; c.y = y; c.z = z; c.s = c.s0 * k; c.boost = 0;
     });
   };
+  cubes.fx = function (flat) {
+    world.renderer.toneMapping = flat ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; world.cfg.intensity = flat ? 700 : I0; world.spot.angle = flat ? 1.2 : A0;
+    world.floor.visible = !flat; if (!flat) world.floor.material.color.setHex(0x9c9c9c);
+  };
   cubes.setLook = function (L) {
-    const c = CL[L]; this.look = L; this.tLook = this.t; this.pitch = c.pitch;
+    this.look = L; this.tLook = this.t; this.baseG.visible = L < 0; this.varG.visible = L >= 0; this.fx(L >= 0);
+    const cam = world.cam;
+    if (L < 0) { cam.pitch = 0.58; cam.dist = 9.5; world.camera.fov = 48; world.camera.updateProjectionMatrix(); this.pitch = 0.58; return; }
+    cam.yaw = 0; cam.dist = 7.5; world.camera.fov = 88; world.camera.updateProjectionMatrix();
+    const c = CL[L]; this.pitch = c.pitch;
     CM.fill.color.setHex(c.fill); CM.edge.color.setHex(c.edge);
     const ft = this.tex[c.floor]; this.floor.visible = !!ft; if (ft) this.floor.material.map = ft, this.floor.material.needsUpdate = true;
     this.dark.visible = !ft; this.wall.visible = c.wall > 0; if (c.wall) { this.wallM.map = this.wtex[c.wall]; this.wallM.needsUpdate = true; }
     this.slit.visible = !!c.slit; this.layout(L);
   };
-  cubes.enter = function () { this.build(); this.dissolve = 0; this.dp = 0; this.t = 0; this.fl = -1; this.cool = 0; this.runT = 0; this.oi = 0; this.group.visible = true; this.setLook(this.ord[0]); };
-  cubes.next = function (L) {
-    if (this.fl >= 0) return; this.pend = L; this.fl = 0; this.group.children.forEach(o => { if (o !== this.floor && o !== this.dark) o.visible = false; }); this.floor.visible = false; this.dark.visible = false;
-  };
+  cubes.enter = function () { this.build(); this.dissolve = 0; this.dp = 0; this.t = 0; this.fl = -1; this.cool = 0; this.runT = 0; this.oi = 0; this.group.visible = true; this.bitems.forEach(c => { c.x = c.bx; c.y = c.by; c.z = c.bz; }); this.setLook(-1); };
+  cubes.next = function (L) { if (this.fl >= 0) return; this.pend = L; this.fl = 0; this.baseG.visible = this.varG.visible = false; world.floor.visible = false; };
   cubes.update = function (dt, st) {
-    this.t += dt; const H = st.H, P = st.P, d = this.dissolve, dp = this.dp;
+    this.t += dt; const H = st.H, P = st.P, d = this.dissolve, dp = this.dp, base = this.look < 0;
     if (this.fl >= 0) {                                             // 얼굴이 바뀌는 순간: 번쩍임
       this.fl += dt; const q = Math.floor(this.fl / 0.1), c = [0x000000, 0xf0f0ec, 0x000000, 0xf0f0ec][Math.min(3, q)]; scene.background.setHex(c); fog.color.setHex(c);
-      if (this.fl >= 0.42) { this.fl = -1; this.group.children.forEach(o => { o.visible = true; }); this.setLook(this.pend); }
+      if (this.fl >= 0.42) { this.fl = -1; this.setLook(this.pend); }
       return;
     }
     this.runT = H.run > 0.6 ? this.runT + dt : Math.max(0, this.runT - dt * 2); this.cool = Math.max(0, this.cool - dt);
     if (d < 0.05 && this.cool <= 0) {
-      let to = -1;
+      let to = -2; const away = this.t - this.tLook;
       if (this.runT > 3 && this.look !== 1) to = 1;                                     // 달리면 큐브가 터널처럼 갈라진다
       else if (st.still > 6 && this.look !== 4) to = 4;                                 // 가만히 있으면 머리 위로 소용돌이
-      else if (this.t - this.tLook > 22) to = this.ord[++this.oi % this.ord.length];    // 때가 되면 다음 얼굴
-      if (to >= 0) { this.cool = 9; this.runT = 0; this.next(to); return; }
+      else if (!base && away > ((this.look === 1 || this.look === 4) ? 12 : 14)) to = -1;  // 얼굴은 잠깐, 곧 기본으로 돌아온다
+      else if (base && away > 20) to = this.ord[this.oi++ % this.ord.length];           // 기본에서 20초 지나면 다른 얼굴
+      if (to > -2) { this.cool = 9; this.runT = 0; this.next(to); return; }
     }
-    const c = CL[this.look], k = 1 - Math.exp(-3 * dt), bg = new THREE.Color(c.bg).lerp(new THREE.Color(0), dp);
-    scene.background.copy(bg); fog.color.copy(bg); fog.near = c.fn * (1 - 0.85 * dp); fog.far = c.ff * (1 - 0.8 * dp); if (ambient) ambient.intensity = 0.05;
-    for (const it of this.items) {
+    if (base) {
+      scene.background.setHex(0); fog.color.setHex(0); fog.near = 26 * (1 - 0.6 * dp); fog.far = 90 * (1 - 0.5 * dp); if (ambient) ambient.intensity = 0.26 * (1 - dp);
+    } else {
+      const c = CL[this.look], bg = new THREE.Color(c.bg).lerp(new THREE.Color(0), dp);
+      scene.background.copy(bg); fog.color.copy(bg); fog.near = c.fn * (1 - 0.85 * dp); fog.far = c.ff * (1 - 0.8 * dp); if (ambient) ambient.intensity = 0.05;
+    }
+    const lim = base ? 23 : 28;
+    for (const it of (base ? this.bitems : this.items)) {
       const dx = H.x - it.x, dz = H.z - it.z, dist = Math.hypot(dx, dz) || 0.01, R = 3.2 + it.s * 0.8;
       let near = 0;
       if (dist < R) { near = 1 - dist / R; it.x -= dx / dist * (R - dist) * 1.4 * dt; it.z -= dz / dist * (R - dist) * 1.4 * dt; }         // 가까이 가면 피한다
       else if (st.still > 6 && dist > R + 1 && this.look !== 4) { it.x += dx / dist * 0.4 * dt; it.z += dz / dist * 0.4 * dt; }              // 가만히 있으면 다가온다
       else { it.x += (it.bx - it.x) * 0.12 * dt; it.z += (it.bz - it.z) * 0.12 * dt; }
-      it.x = clamp(it.x, -28, 28); it.z = clamp(it.z, -28, 28);
+      it.x = clamp(it.x, -lim, lim); it.z = clamp(it.z, -lim, lim);
       it.boost += (near * 4 - it.boost) * (1 - Math.exp(-2 * dt));
       it.y = it.by + Math.sin(this.t * 0.4 + it.ph) * 0.35 + near * 0.6 + d * 4;
       it.m.position.set(it.x, it.y, it.z);
       it.m.rotation.x += it.spin.x * (1 + it.boost) * dt; it.m.rotation.z += it.spin.z * (1 + it.boost) * dt;
       it.m.rotation.y += wrap(Math.atan2(P.x - it.x, P.z - it.z) - it.m.rotation.y) * 0.18 * dt;                                              // 그림자를 바라본다
-      it.m.scale.setScalar(Math.max(0.001, it.s * (1 - d)));
+      it.m.scale.setScalar(Math.max(0.001, (base ? it.s : it.s) * (1 - d)));
     }
   };
 
@@ -521,7 +544,7 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
   const SET = {
     void:  { fog: [20, 64], amb: 0.012, floor: true,  floorColor: 0x858585 },
     hall:  { fog: [10, 52], amb: 0.075,  floor: false },
-    cubes: { fog: [60, 160], amb: 0.05, floor: false },
+    cubes: { fog: [26, 90], amb: 0.26,  floor: true,  floorColor: 0x9c9c9c },
     core:  { fog: [9, 50],  amb: 0.01,  floor: false },
     office: { fog: [10, 125], amb: 0.9, floor: false },
     ink: { fog: [16, 52], amb: 0.1, floor: false },
@@ -530,8 +553,8 @@ export function createSpaces(THREE, scene, world, Figure, audio) {
   function apply(id) {
     const c = SET[id];
     hall.group.visible = id === 'hall'; cubes.group.visible = id === 'cubes'; core.group.visible = id === 'core'; office.group.visible = id === 'office'; ink.group.visible = id === 'ink'; slit.group.visible = id === 'slit';
-    const flat = id === 'ink' || id === 'cubes'; world.renderer.toneMapping = flat ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-    world.cfg.intensity = id === 'ink' ? 70 : id === 'cubes' ? 700 : I0; world.spot.angle = id === 'ink' ? 1.15 : id === 'cubes' ? 1.2 : A0;
+    const flat = id === 'ink'; world.renderer.toneMapping = flat ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    world.cfg.intensity = flat ? 70 : I0; world.spot.angle = flat ? 1.15 : A0;
     if (id !== 'ink') ink.S.forEach(g => { const u = g.userData; if (u) for (const key of ['m', 'a', 'b']) if (u[key]) u[key].root.visible = false; });
     if (id === 'slit') { fog.color.setHex(0xffffff); scene.background.setHex(0xffffff); }
     else if (id !== 'office') { fog.color.setHex(0); scene.background.setHex(0); office.figs.forEach(g => { g.f.root.visible = false; g.on = false; }); }
