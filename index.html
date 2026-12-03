@@ -43,6 +43,14 @@ const norm = e => ({ ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: '
 addEventListener('keydown', e => { if (e.repeat) return; keys.add(norm(e)); if (e.key.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => keys.delete(norm(e)));
 addEventListener('blur', () => keys.clear());
+// 개발용 단축키: 1~6 해당 방으로 · Shift+Q 현재 방을 나가 처음 화면(void)으로
+const ROOMS = ['hall', 'cubes', 'core', 'office', 'ink', 'void'];
+addEventListener('keydown', e => {
+  if (!entered || e.repeat) return;
+  const m = /^Digit([1-6])$/.exec(e.code);
+  if (m) { e.preventDefault(); const to = ROOMS[+m[1] - 1]; if (to !== space) startTrans(to, 'quick'); }
+  else if (e.code === 'KeyQ' && e.shiftKey) { e.preventDefault(); if (space !== 'void') startTrans('void', 'quick'); }
+});
 
 const H = { x: 0, z: 0, yaw: Math.PI, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0, run: 0 };
 const J = new Jumper();
@@ -619,7 +627,7 @@ function shiftAll(nx, nz) {                                  // 그림자와의 
   hist.buf.forEach(b => { b.pose = { ...b.pose, x: b.pose.x + dx, z: b.pose.z + dz }; });
   world.cam.target.x += dx; world.cam.target.z += dz; world.lightFocus.x += dx; world.lightFocus.z += dz;
 }
-function startTrans(to, kind = 'dark') { if (!trans) trans = { to, kind, t: 0, done: false }; }
+function startTrans(to, kind = 'dark') { if (!trans) trans = { to, kind, t: 0, done: false }; else if (kind === 'quick' && trans.done) trans = { to, kind, t: 0, done: false }; }
 function doSwap(to) {
   const at = { hall: [0, 8], cubes: [0, 16], core: [0, 18], office: [0, 12], ink: [0, 10], void: [0, 0] }[to];
   shiftAll(at[0], at[1]); H.yaw = Math.PI; lastYaw = H.yaw; world.cam.yaw = 0;
@@ -633,7 +641,7 @@ function doSwap(to) {
 let nearT = 0, leadAt = 10;
 function updateSpace(dt) {
   if (trans) {
-    trans.t += dt; const white = trans.kind === 'white', out = white ? 1.0 : 2.6, inn = white ? 2.4 : 2.6;
+    trans.t += dt; const white = trans.kind === 'white', quick = trans.kind === 'quick', out = quick ? 0.35 : white ? 1.0 : 2.6, inn = quick ? 0.9 : white ? 2.4 : 2.6;
     fadeEl.style.background = white ? '#fff' : '#000';
     if (!trans.done) { fadeV = clamp(trans.t / out, 0, 1); if (trans.t >= out) { doSwap(trans.to); trans.done = true; trans.t = 0; } }
     else { fadeV = 1 - clamp(trans.t / inn, 0, 1); if (trans.t >= inn) { fadeV = 0; trans = null; } }
