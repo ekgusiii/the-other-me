@@ -55,7 +55,7 @@ function updateHero(dt) {
   const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
   const sy = Math.sin(world.cam.yaw), cy = Math.cos(world.cam.yaw), k = kk(9, dt);
   const want = (ui.running && len > 0.1) ? 1 : 0; H.run += (want - H.run) * kk(6, dt);
-  const max = 2.3 + 2.1 * H.run;
+  const max = 2.3 + 3.7 * H.run;
   H.vx += ((ix * cy + iz * sy) * max - H.vx) * k; H.vz += ((-ix * sy + iz * cy) * max - H.vz) * k;
   H.x += H.vx * dt; H.z += H.vz * dt; H.speed = Math.hypot(H.vx, H.vz);
   if (space === 'hall') { H.x = clamp(H.x, -3.8, 3.8); H.z = Math.min(H.z, 12); }
