@@ -7,6 +7,7 @@
    cubes  떠 있는 큐브    — 가까이 가면 피하고, 가만히 있으면 다가오고, 그림자를 바라본다
    core   거대한 구조물   — 바닥의 선들이 움직임에 물결치고, 중앙의 작은 구가 다가갈수록 깨어난다
    office 안개 낀 사무실  — 하나의 공간이 정전·기둥·복도·서 있는 것으로 바뀌었다 돌아온다 (카메라 고정)
+   ink    먹 삽화의 방    — 흑백 삽화 여섯 장면(거울·그림자 리본·거대한 등·계단·문 안의 문·절벽)이 차례로 넘어간다
    (void  비어 있는 공간  — index.html의 기본 공간)
 
    모든 공간은 같은 좌표계와 같은 스포트라이트를 쓴다. 한 번에 하나만 보인다.
@@ -274,6 +275,101 @@ export function createSpaces(THREE, scene, world, Figure) {
   };
   office.atDoor = function (H) { return H.z < -82.5 && Math.abs(H.x) < 3; };
 
+  /* ---------- 먹 삽화의 방 (여섯 장면이 책장처럼 넘어간다) ---------- */
+  const PAPER = 0xe9e9e4, INKC = 0x0d0d0d;
+  const I0 = world.cfg.intensity, A0 = world.cfg.angle;
+  const ink = { group: new THREE.Group(), t: 0, idx: 0, tScene: 0, seen: 0, fl: -1, nxt: 0, limL: -14, needShift: false, done: false, S: [], still: 0 };
+  ink.group.visible = false; scene.add(ink.group);
+  const bas = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, fog: false, ...o });
+  const SCN = [
+    { bg: INKC, fn: 16, ff: 52 }, { bg: PAPER, fn: 30, ff: 95 }, { bg: PAPER, fn: 30, ff: 95 },
+    { bg: INKC, fn: 16, ff: 52 }, { bg: INKC, fn: 16, ff: 52 }, { bg: PAPER, fn: 30, ff: 95 },
+  ];
+  const mkMan = (fill, edge, ew = 1.06) => {                          // 먹 실루엣 + 바깥 윤곽선
+    const f = new Figure(bas(fill)).setVisibleBody(); const ms = []; f.root.traverse(m => { if (m.isMesh) ms.push(m); });
+    ms.forEach(m => { m.material = bas(fill); m.castShadow = false; const h = new THREE.Mesh(m.geometry, bas(edge, { side: THREE.BackSide })); h.scale.setScalar(ew); m.add(h); });
+    f.root.visible = false; scene.add(f.root); return f;
+  };
+  const pose = (f, x, z, yaw, sx, sy, o = {}) => f.apply({ x, z, yaw, phase: 0, amp: 0, t: 1, run: 0, y: 0, ...o }, new THREE.Vector3(sx, sy, sx));
+  {
+    const G = ink.group;
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: PAPER })); fl.rotation.x = -Math.PI / 2; fl.position.y = -0.002; G.add(fl); ink.floor = fl;
+    const sh = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.92 })); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.012; sh.receiveShadow = true; G.add(sh);
+    const grp = () => { const g = new THREE.Group(); g.visible = false; G.add(g); ink.S.push(g); return g; };
+    // A. 원 속의 거울 — 검은 벽의 흰 원, 맞은편에서 나를 흉내 내는 늘어난 형체
+    { const g = grp(); const d = new THREE.Mesh(new THREE.CircleGeometry(11, 64), bas(PAPER)); d.position.set(0, 9, -26); g.add(d);
+      const m = mkMan(INKC, PAPER); g.userData = { m, mx: 0, st: 0, tilt: 0 }; }
+    // B. 그림자를 끌고 가는 사람 — 지평선, 바닥을 가로지르는 검은 리본, 등을 돌린 먼 형체
+    { const g = grp(); const hz = new THREE.Mesh(new THREE.PlaneGeometry(400, 0.14), bas(INKC)); hz.position.set(0, 0.07, -45); g.add(hz);
+      const N = 14, geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3));
+      const idx = []; for (let i = 0; i < N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } geo.setIndex(idx);
+      const rb = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: INKC, side: THREE.DoubleSide })); rb.frustumCulled = false; g.add(rb);
+      const m = mkMan(INKC, PAPER, 1.0); g.userData = { rb, N, m, yaw: Math.PI, fx: 16, fz: -38 }; }
+    // C. 거대한 그림자의 등 — 검고 거대한 언덕과 검은 해
+    { const g = grp(); const h = new THREE.Mesh(new THREE.SphereGeometry(48, 64, 32), bas(INKC)); h.position.set(0, -41, -44); g.add(h);
+      const sun = new THREE.Mesh(new THREE.CircleGeometry(3.4, 48), bas(INKC)); sun.position.set(26, 16, -70); g.add(sun); g.userData = { h, sun }; }
+    // D. 계단 위와 아래 — 위에는 웅크린 작은 형체
+    { const g = grp(); const st = []; for (let i = 0; i < 8; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(24, 1.1, 2.4), bas(i % 2 ? 0xdcdcd7 : 0xf3f3ee)); b.position.set(0, (i + 1) * 1.1 - 0.55, -14 - i * 2.4); g.add(b); st.push(b); }
+      const m = mkMan(INKC, PAPER); g.userData = { m, st, tx: 0 }; }
+    // E. 문 안의 문 — 안으로 줄어드는 사각 틀
+    { const g = grp(); const fr = []; for (let k = 0; k < 6; k++) { const sc = Math.pow(0.74, k), p = new THREE.Mesh(new THREE.PlaneGeometry(46 * sc, 32 * sc), bas(k % 2 ? INKC : PAPER)); p.position.set(0, 16 * sc - 3, -30 + k * 3); g.add(p); fr.push({ p, sc, k }); }
+      const m = mkMan(PAPER, INKC); g.userData = { fr, m, inv: false, ti: 0 }; }
+    // F. 절벽의 둘 — 검은 벼랑 끝에 앉은 형체와 서 있는 길쭉한 형체
+    { const g = grp(); const c = new THREE.Mesh(new THREE.BoxGeometry(70, 30, 70), bas(INKC)); c.position.set(-39, -14.97, -22); g.add(c);
+      const a = mkMan(INKC, PAPER), b = mkMan(INKC, PAPER); g.userData = { a, b, lean: 0 }; }
+  }
+  ink.show = function (i) {
+    this.idx = i; this.tScene = this.t; const c = SCN[i];
+    this.S.forEach((g, k) => { g.visible = k === i; const u = g.userData; if (u) for (const key of ['m', 'a', 'b']) if (u[key]) u[key].root.visible = k === i; });
+    scene.background.setHex(c.bg); fog.color.setHex(c.bg); fog.near = c.fn; fog.far = c.ff; this.limL = i === 5 ? -2 : -14;
+  };
+  ink.enter = function () { this.t = 0; this.seen = 0; this.fl = -1; this.done = false; this.needShift = false; this.show(0); };
+  ink.next = function () {
+    if (this.fl >= 0) return;
+    this.seen++; if (this.seen >= 6) { this.done = true; return; }
+    this.fl = 0; this.pend = this.seen; this.needShift = true;
+    this.S.forEach(g => { g.visible = false; const u = g.userData; if (u) for (const key of ['m', 'a', 'b']) if (u[key]) u[key].root.visible = false; });
+  };
+  ink.update = function (dt, st) {
+    this.t += dt; const H = st.H, P = st.P, T = this.t, k1 = a => 1 - Math.exp(-a * dt);
+    if (this.fl >= 0) {                                              // 장면이 넘어가는 순간: 종이가 번쩍인다
+      this.fl += dt; const q = Math.floor(this.fl / 0.11);
+      const c = [INKC, PAPER, INKC, PAPER][Math.min(3, q)]; scene.background.setHex(c); fog.color.setHex(c);
+      if (this.fl >= 0.46) { this.fl = -1; this.show(this.pend); }
+      return;
+    }
+    if (T - this.tScene > 26 || (H.z < -10.5 && T - this.tScene > 4)) this.next();
+    const g = this.S[this.idx], u = g.userData, still = st.still;
+    if (this.idx === 0) {                                           // 거울: 나를 늦게 따라 하고, 오래 멈추면 길게 늘어나 고개를 꺾는다
+      u.mx += (-H.x - u.mx) * k1(2.2); u.st += ((still > 5 ? 1 : 0) - u.st) * k1(0.6);
+      pose(u.m, u.mx, -17, 0, 1.55, 2.0 + 1.1 * u.st, { phase: H.phase + 0.5, amp: H.amp * 0.85, headTilt: Math.sin(T * 0.4) * 0.25 - 0.9 * u.st, lean: 0.25 * u.st });
+    } else if (this.idx === 1) {                                    // 리본: 달리면 멀리 선 이가 돌아본다
+      u.yaw += ((H.run > 0.4 ? 0.35 : Math.PI) - u.yaw) * k1(0.7);
+      pose(u.m, u.fx, u.fz, u.yaw, 1.4, 2.0, { headTilt: 0.5, lean: 0.08 });
+      const pos = u.rb.geometry.attributes.position, N = u.N, fx = u.fx, fz = u.fz;
+      for (let i = 0; i < N; i++) {
+        const q = i / (N - 1), x = H.x + (fx - H.x) * q + Math.sin(q * 3.1 + T * 0.5) * 2.2 * q * (1 - q) * 2, z = H.z + (fz - H.z) * q, w = 0.55 * (1 - q) + 0.03;
+        pos.setXYZ(i * 2, x - w, 0.02, z); pos.setXYZ(i * 2 + 1, x + w, 0.02, z);
+      }
+      pos.needsUpdate = true;
+    } else if (this.idx === 2) {                                    // 등: 숨 쉬듯 부풀고, 검은 해가 천천히 가라앉는다
+      u.h.scale.y = 1 + 0.025 * Math.sin(T * 1.2) * (1 + H.speed * 0.4); u.sun.position.y = 16 - 5 * Math.min(1, (T - this.tScene) / 24);
+      u.sun.scale.setScalar(1 + 0.25 * Math.min(1, (T - this.tScene) / 24));
+    } else if (this.idx === 3) {                                    // 계단: 위의 작은 형체가 아래의 나를 내려다보며 따라 웅크리거나 일어난다
+      u.tx += (H.x * 0.5 - u.tx) * k1(1.2);
+      pose(u.m, u.tx, -14 - 7 * 2.4, 0, 0.85, 0.85, { y: 8.8, crouch: still > 3 ? 1 : 0, armsUp: still > 3 ? 0 : 0.6, headTilt: 0.4, phase: H.phase, amp: H.amp * 0.4 });
+    } else if (this.idx === 4) {                                    // 문: 틀이 숨 쉬고, 오래 멈추면 흑백이 뒤집힌다
+      u.ti += dt; if (still > 4 && u.ti > 0.9) { u.inv = !u.inv; u.ti = 0; }
+      if (still < 1 && u.inv && u.ti > 0.5) { u.inv = false; u.ti = 0; }
+      for (const f of u.fr) { const s = f.sc * (1 + 0.025 * Math.sin(T * 0.8 - f.k * 0.8)); f.p.scale.setScalar(s / f.sc); f.p.material.color.setHex((f.k % 2 === 0) !== u.inv ? PAPER : INKC); }
+      pose(u.m, 0, -13.5, 0, 0.7, 0.72, { headTilt: Math.sin(T * 0.5) * 0.3 });
+    } else {                                                        // 절벽: 앉은 형체는 바다를 보고, 서 있는 형체는 내게 기울어진다
+      const dx = H.x - -3.2, dz = H.z - -12, d = Math.hypot(dx, dz); u.lean += ((clamp(1 - d / 14, 0, 1)) - u.lean) * k1(1.0);
+      pose(u.a, -5.6, -14, Math.PI / 2, 1.5, 1.7, { sit: 1, headTilt: 0.1 });
+      pose(u.b, -3.2, -12, Math.PI / 2 - u.lean * 1.2, 1.2, 2.3, { headTilt: -0.8 + u.lean * 0.5, lean: 0.25 + u.lean * 0.3, phase: 0, amp: 0 });
+    }
+  };
+
   /* ---------- 공간 전환 (보이기 · 안개 · 환경광) ---------- */
   const SET = {
     void:  { fog: [20, 64], amb: 0.012, floor: true,  floorColor: 0x858585 },
@@ -281,10 +377,14 @@ export function createSpaces(THREE, scene, world, Figure) {
     cubes: { fog: [26, 90], amb: 0.26,  floor: true,  floorColor: 0x9c9c9c },
     core:  { fog: [9, 50],  amb: 0.01,  floor: false },
     office: { fog: [10, 125], amb: 0.9, floor: false },
+    ink: { fog: [16, 52], amb: 0.1, floor: false },
   };
   function apply(id) {
     const c = SET[id];
-    hall.group.visible = id === 'hall'; cubes.group.visible = id === 'cubes'; core.group.visible = id === 'core'; office.group.visible = id === 'office';
+    hall.group.visible = id === 'hall'; cubes.group.visible = id === 'cubes'; core.group.visible = id === 'core'; office.group.visible = id === 'office'; ink.group.visible = id === 'ink';
+    world.renderer.toneMapping = id === 'ink' ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    world.cfg.intensity = id === 'ink' ? 70 : I0; world.spot.angle = id === 'ink' ? 1.15 : A0;
+    if (id !== 'ink') ink.S.forEach(g => { const u = g.userData; if (u) for (const key of ['m', 'a', 'b']) if (u[key]) u[key].root.visible = false; });
     if (id !== 'office') { fog.color.setHex(0); scene.background.setHex(0); office.figs.forEach(g => { g.f.root.visible = false; g.on = false; }); }
     world.floor.visible = c.floor; if (c.floorColor) world.floor.material.color.setHex(c.floorColor);
     fog.near = c.fog[0]; fog.far = c.fog[1]; if (ambient) ambient.intensity = c.amb;
@@ -293,7 +393,7 @@ export function createSpaces(THREE, scene, world, Figure) {
   function dissolveLook(p) { if (ambient) ambient.intensity = SET.cubes.amb * (1 - p); fog.near = SET.cubes.fog[0] * (1 - 0.6 * p); fog.far = SET.cubes.fog[1] * (1 - 0.5 * p); }
 
   return {
-    hall, cubes, core, office, apply, dissolveLook,
-    update(id, dt, st) { if (id === 'hall') hall.update(dt, st); else if (id === 'cubes') cubes.update(dt, st); else if (id === 'core') core.update(dt, st); else if (id === 'office') office.update(dt, st); },
+    hall, cubes, core, office, ink, apply, dissolveLook,
+    update(id, dt, st) { if (id === 'hall') hall.update(dt, st); else if (id === 'cubes') cubes.update(dt, st); else if (id === 'core') core.update(dt, st); else if (id === 'office') office.update(dt, st); else if (id === 'ink') ink.update(dt, st); },
   };
 }

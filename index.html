@@ -61,6 +61,7 @@ function updateHero(dt) {
   if (space === 'hall') { H.x = clamp(H.x, -3.8, 3.8); H.z = Math.min(H.z, 12); }
   else if (space === 'cubes') { H.x = clamp(H.x, -24, 24); H.z = clamp(H.z, -24, 24); }
   else if (space === 'office') { const lx = spaces.office.limX; H.x = clamp(H.x, -lx, lx); H.z = clamp(H.z, -85, 14); spaces.office.collide(H); }
+  else if (space === 'ink') { H.x = clamp(H.x, spaces.ink.limL, 14); H.z = clamp(H.z, -12, 14); }
   else {
     const lim = space === 'core' ? 26 : FLOOR, r = Math.hypot(H.x, H.z); if (r > lim) { H.x *= lim / r; H.z *= lim / r; }
     if (space === 'core' && r < 3.3) { H.x *= 3.3 / (r || 1); H.z = r ? H.z * 3.3 / r : 3.3; }                 // 받침대는 지나갈 수 없다
@@ -620,12 +621,12 @@ function shiftAll(nx, nz) {                                  // 그림자와의 
 }
 function startTrans(to, kind = 'dark') { if (!trans) trans = { to, kind, t: 0, done: false }; }
 function doSwap(to) {
-  const at = { hall: [0, 8], cubes: [0, 16], core: [0, 18], office: [0, 12], void: [0, 0] }[to];
+  const at = { hall: [0, 8], cubes: [0, 16], core: [0, 18], office: [0, 12], ink: [0, 10], void: [0, 0] }[to];
   shiftAll(at[0], at[1]); H.yaw = Math.PI; lastYaw = H.yaw; world.cam.yaw = 0;
-  if (to === 'office') { world.cam.pitch = 0.16; world.cam.dist = 7; world.camera.fov = 55; world.camera.updateProjectionMatrix(); }
-  else if (space === 'office') { world.cam.pitch = 0.58; world.cam.dist = 9.5; world.camera.fov = 48; world.camera.updateProjectionMatrix(); }
+  if (to === 'office' || to === 'ink') { world.cam.pitch = to === 'ink' ? 0.14 : 0.16; world.cam.dist = to === 'ink' ? 8 : 7; world.camera.fov = to === 'ink' ? 50 : 55; world.camera.updateProjectionMatrix(); }
+  else if (space === 'office' || space === 'ink') { world.cam.pitch = 0.58; world.cam.dist = 9.5; world.camera.fov = 48; world.camera.updateProjectionMatrix(); }
   space = to; spaceT = 0; leadAt = 10; spaces.apply(to); zones.forEach(z => { z.g.visible = to === 'void'; });
-  if (to === 'hall') spaces.hall.enter(); if (to === 'cubes') spaces.cubes.enter(); if (to === 'core') spaces.core.enter(); if (to === 'office') spaces.office.enter();
+  if (to === 'hall') spaces.hall.enter(); if (to === 'cubes') spaces.cubes.enter(); if (to === 'core') spaces.core.enter(); if (to === 'office') spaces.office.enter(); if (to === 'ink') spaces.ink.enter();
   if (mode === 'lead') go('rejoin');
   nextAt = time + 5;
 }
@@ -642,7 +643,11 @@ function updateSpace(dt) {
   const calm = ['follow', 'own', 'opposite', 'ahead', 'cross', 'distant', 'rejoin', 'lead'].includes(mode);
   if (space === 'void' && time > 50 && Math.hypot(H.x, H.z) > 36 && calm) startTrans('hall');                    // 멀리 걷다 보면 어느새 복도
   else if (space === 'hall' && spaces.hall.atDoor(H)) startTrans('cubes', 'white');                                // 문을 열면 빛
-  else if (space === 'office' && spaces.office.atDoor(H)) startTrans('void', 'white');                            // 끝의 문 너머는 다시 비어 있는 곳
+  else if (space === 'office' && spaces.office.atDoor(H)) startTrans('ink', 'white');                              // 끝의 문 너머는 먹 삽화
+  else if (space === 'ink') {
+    if (spaces.ink.needShift) { spaces.ink.needShift = false; shiftAll(H.x, 10); }                                 // 책장이 넘어가면 다시 앞쪽에서 시작
+    if (spaces.ink.done) { spaces.ink.done = false; startTrans('void'); }
+  }
   else if (space === 'core') {
     const d = Math.hypot(H.x, H.z); nearT = d < 4.6 && H.speed < 1.4 ? nearT + dt : Math.max(0, nearT - dt);
     if (nearT > 3.5) { nearT = 0; startTrans('office'); }                                                            // 구에 닿으면 불이 꺼진다
@@ -674,6 +679,7 @@ function frame() {
   updateExtras(dt, now);
 
   if (space === 'office') { world.cam.yaw = 0; world.cam.pitch = 0.16; world.cam.dist = 7; }                       // 사무실에서는 시점이 고정된다
+  else if (space === 'ink') { world.cam.yaw = 0; world.cam.pitch = 0.14; world.cam.dist = 8; }
   world.updateCamera(dt, H.x, H.z, 4); world.updateLight(dt, H.x, H.z, 1.4);
   world.spot.color.copy(cold).lerp(hot, warm);
   world.spot.intensity = world.cfg.intensity * glow * (1 - 0.45 * Math.sin(clamp(flickT / 0.5, 0, 1) * Math.PI)) * (entered ? lightOn(el) : 0);
