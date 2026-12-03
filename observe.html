@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>THE OTHER ME — 01 Observe the Shadow</title>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<script type="module">
+import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, createAudio, wrapAngle } from './engine.js';
+
+/* =========================================================
+   01. 그림자 관찰하기 — 반응하지 않고 바라보는 것만으로 충분하다
+   캐릭터는 앉아서 움직이지 않는다. 그림자만 계속 변한다.
+   ========================================================= */
+const ui = mountUI({ sub: '01 — OBSERVE THE SHADOW' });
+const world = createWorld({ angle: 0.47, camDist: 9.5, camPitch: 0.58 });
+const audio = createAudio();
+const { scene } = world;
+const clamp = THREE.MathUtils.clamp;
+
+const HERO_YAW = Math.PI * 0.85;
+const hero = new Figure(darkMat()).setVisibleBody(); scene.add(hero.root);
+const ghost = new Figure(ghostMat()).setShadowOnly(); scene.add(ghost.root);
+
+/* ---------- 그림자의 상태 (몸과 완전히 별개) ---------- */
+const G = { x: 0, z: 0, yaw: HERO_YAW, phase: 0, amp: 0, t: 0, sit: 1, armsUp: 0, lean: 0, headTilt: 0, headYaw: 0 };
+const scl = new THREE.Vector3(1, 1, 1);
+const T = { x: 0, z: 0, yaw: HERO_YAW, sit: 1, armsUp: 0, lean: 0, tilt: 0, sx: 1, sy: 1, sz: 1, speed: 0.7, glide: false, face: 'free' };
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pickPoint = (rMin, rMax) => { const a = rnd(0, Math.PI * 2), r = rnd(rMin, rMax); T.x = Math.cos(a) * r; T.z = Math.sin(a) * r; };
+const uni = u => { T.sx = T.sy = T.sz = u; };
+const reset = () => { T.sit = 0; T.armsUp = 0; T.lean = 0; T.tilt = 0; uni(1); T.glide = false; T.face = 'hero'; T.speed = 0.7; };
+
+// 각 행동: 짧게 목표만 정하고, 실제 움직임은 아주 천천히 따라간다
+const BEHAVIORS = {
+  wander() { reset(); pickPoint(2.2, 5); uni(rnd(0.85, 1.2)); T.face = 'move'; T.speed = 0.75; return [10, 22]; },
+  stand()  { reset(); T.x = G.x; T.z = G.z; return [8, 12]; },
+  grow()   { reset(); T.x = G.x; T.z = G.z; uni(1.65); return [12, 16]; },
+  shrink() { reset(); T.x = G.x; T.z = G.z; uni(0.5); return [10, 14]; },
+  tall()   { reset(); T.x = G.x; T.z = G.z; T.sx = T.sz = 0.55; T.sy = 1.7; return [10, 14]; },
+  wide()   { reset(); T.x = G.x; T.z = G.z; T.sx = T.sz = 1.7; T.sy = 0.65; return [10, 14]; },
+  away()   { reset(); T.x = G.x; T.z = G.z; T.face = 'away'; return [8, 12]; },
+  sit()    { reset(); T.x = G.x; T.z = G.z; T.sit = 1; return [10, 16]; },
+  arms()   { reset(); T.x = G.x; T.z = G.z; T.armsUp = 1; T.tilt = 0.12; return [8, 12]; },
+  glide()  { reset(); pickPoint(2.5, 5); T.glide = true; T.speed = 0.55; T.face = 'free'; return [9, 14]; },
+  lean()   { reset(); T.x = G.x; T.z = G.z; T.lean = 0.55; T.tilt = -0.15; return [8, 12]; },
+};
+const NAMES = Object.keys(BEHAVIORS);
+let current = 'mimic', last = 'mimic', bt = 7;       // 처음 7초는 몸을 그대로 닮은 평범한 그림자
+function nextBehavior() {
+  let n; do { n = NAMES[Math.floor(Math.random() * NAMES.length)]; } while (n === last || (n === 'wander' && last === 'glide'));
+  last = current = n; const [a, b] = BEHAVIORS[n](); bt = rnd(a, b);
+}
+
+/* ---------- 상태 갱신 ---------- */
+let motion = 0;
+function updateShadow(dt) {
+  G.t += dt;
+  bt -= dt;
+  const dx = T.x - G.x, dz = T.z - G.z, dist = Math.hypot(dx, dz);
+  const arrived = dist < 0.15;
+  if (bt <= 0 || (current === 'wander' && arrived) || (current === 'glide' && arrived)) nextBehavior();
+
+  // 위치 (가까워질수록 천천히)
+  let speed = 0;
+  if (dist > 0.05) {
+    speed = Math.min(T.speed, dist * 1.2 + 0.05);
+    G.x += (dx / dist) * speed * dt; G.z += (dz / dist) * speed * dt;
+  }
+  // 방향
+  let ty = G.yaw;
+  const nearHero = Math.hypot(G.x, G.z) < 0.4;
+  if (T.face === 'move' && dist > 0.3) ty = Math.atan2(dx, dz);
+  else if (T.face === 'hero' && !nearHero) ty = Math.atan2(-G.x, -G.z);
+  else if (T.face === 'away' && !nearHero) ty = Math.atan2(G.x, G.z);
+  const prevYaw = G.yaw;
+  G.yaw += wrapAngle(ty - G.yaw) * (1 - Math.exp(-1.1 * dt));
+
+  // 자세 · 크기 (모두 느리게)
+  const k = r => 1 - Math.exp(-r * dt);
+  const prevScale = scl.x + scl.y + scl.z;
+  G.sit += (T.sit - G.sit) * k(0.7); G.armsUp += (T.armsUp - G.armsUp) * k(0.5);
+  G.lean += (T.lean - G.lean) * k(0.6); G.headTilt += (T.tilt - G.headTilt) * k(0.6);
+  scl.x += (T.sx - scl.x) * k(0.45); scl.y += (T.sy - scl.y) * k(0.45); scl.z += (T.sz - scl.z) * k(0.45);
+
+  // 걸음 (glide일 때는 미끄러지듯 움직인다)
+  const gait = T.glide ? 0 : clamp(speed / 0.8, 0, 1);
+  G.amp += (gait - G.amp) * k(3) * (1 - G.sit);
+  const prevPhase = G.phase;
+  G.phase += speed * dt * 2.7;
+  if (G.amp > 0.25 && Math.floor(G.phase / Math.PI) !== Math.floor(prevPhase / Math.PI))
+    audio.step(G.x, G.z, Math.floor(G.phase / Math.PI) % 2, 0.7 + 0.5 * scl.y, 'shadow');
+
+  // 소리: 움직임 정도 (이동 + 크기 변화 + 회전)
+  const dScale = Math.abs(scl.x + scl.y + scl.z - prevScale) / dt;
+  const target = speed * 0.55 + dScale * 1.2 + Math.abs(wrapAngle(G.yaw - prevYaw)) / dt * 0.25;
+  motion += (target - motion) * k(2);
+  audio.shadow(G.x, G.z, motion);
+
+  // 몸의 그림자 크기 제한 (광원 높이 아래)
+  scl.y = Math.min(scl.y, 1.8);
+}
+
+/* ---------- 메인 루프 ---------- */
+let entered = false, enterTime = 0, last_t = performance.now() / 1000;
+const fwd = new THREE.Vector3();
+let headYaw = 0, endShown = false;
+
+ui.onEnter(() => {
+  entered = true; audio.start(); enterTime = performance.now() / 1000;
+  setTimeout(() => ui.cap('01 &nbsp; OBSERVE THE SHADOW'), 2200);
+  setTimeout(() => ui.cap(null), 7500);
+  setTimeout(() => ui.hint('가만히 바라보세요', 6000), 5200);
+});
+
+function frame() {
+  const now = performance.now() / 1000, dt = Math.min(0.05, now - last_t); last_t = now;
+  const el = entered ? now - enterTime : 0;
+  if (entered && el > 4) updateShadow(dt);    // 조명이 안정된 뒤부터 그림자가 움직이기 시작
+
+  // 몸: 앉아서 숨만 쉰다. 시선만 그림자를 천천히 따라간다.
+  const gd = Math.hypot(G.x, G.z);
+  const want = gd > 0.8 ? clamp(wrapAngle(Math.atan2(G.x, G.z) - HERO_YAW), -1.1, 1.1) * 0.85 : 0;
+  headYaw += (want - headYaw) * (1 - Math.exp(-0.7 * dt));
+  hero.apply({ x: 0, z: 0, yaw: HERO_YAW, phase: 0, amp: 0, t: now, sit: 1, headYaw });
+  ghost.apply({ x: G.x, z: G.z, yaw: G.yaw, phase: G.phase, amp: G.amp, t: G.t, sit: G.sit, armsUp: G.armsUp, lean: G.lean, headTilt: G.headTilt, headYaw: 0 }, scl);
+
+  world.updateCamera(dt, 0, 0, 3);
+  world.updateLight(dt, 0, 0);
+  world.spot.intensity = world.cfg.intensity * (entered ? lightOn(el) : 0);
+  world.camera.getWorldDirection(fwd); audio.listener(world.camera.position, fwd);
+
+  if (entered && el > 105 && !endShown) { endShown = true; ui.say('반응하지 않아도 괜찮다.', 10000); }
+  world.render();
+  requestAnimationFrame(frame);
+}
+frame();
+window.__ome = { G, T, scl, BEHAVIORS, nextBehavior, world };
+</script>
+</body>
+</html>

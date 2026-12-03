@@ -1,6 +1,10 @@
 # THE OTHER ME
-감정과 나 자신을 분리하는 인터랙티브 3D 경험. Three.js, 빌드 없이 `index.html` 하나로 동작.
+감정과 나 자신을 분리하는 인터랙티브 3D 경험. Three.js, 빌드 없이 정적 파일로 동작.
 
-- 현재: STAGE 01 — THE BEGINNING
-- 조작: WASD / 방향키 (터치: 왼쪽 스틱), 드래그로 시점, 휠로 거리
-- 그림자는 보이지 않는 분신이 드리운다 → `CFG.shadow`의 delay / scale / offset으로 독립 제어
+- `index.html` 메뉴
+- `observe.html` 01 그림자 관찰하기 — 앉아서 그림자의 변화를 바라본다
+- `stay.html` 02 그림자가 다가오기 — 도망치거나, 가만히 기다린다
+- `stage01.html` STAGE 01 — 걸어 다니는 기본 버전
+- `engine.js` 공통 (씬 · 조명 · Figure · 오디오)
+
+그림자는 보이지 않는 분신(ghost)이 드리운다 → 몸과 별개로 위치 · 크기 · 자세 · 방향을 제어.

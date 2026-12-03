@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>THE OTHER ME — 02 Stay Still</title>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<script type="module">
+import { THREE, mountUI, createWorld, lightOn, Figure, darkMat, ghostMat, createAudio, PoseHistory, wrapAngle } from './engine.js';
+
+/* =========================================================
+   02. 그림자가 다가오기 — 불편한 감정을 반드시 없애거나 피할 필요는 없다
+   그림자는 천천히 다가온다. 도망칠 수도 있고, 가만히 기다릴 수도 있다.
+   기다리면 그림자는 공격하지 않고 바로 옆에 머문다.
+   ========================================================= */
+const ui = mountUI({ sub: '02 — STAY STILL', needsStick: true });
+const world = createWorld({ angle: 0.62, camDist: 10, camPitch: 0.6, camFov: 50 });
+const audio = createAudio();
+const { scene } = world;
+const clamp = THREE.MathUtils.clamp;
+const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
+const hero = new Figure(darkMat()).setVisibleBody(); scene.add(hero.root);
+const ghost = new Figure(ghostMat()).setShadowOnly(); scene.add(ghost.root);
+
+/* ---------- 입력 (도망칠 수 있다) ---------- */
+const keys = new Set();
+const norm = e => ({ ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' }[e.key] || e.key.toLowerCase());
+addEventListener('keydown', e => { if (e.repeat) return; keys.add(norm(e)); if (e.key.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); });
+addEventListener('keyup', e => keys.delete(norm(e)));
+addEventListener('blur', () => keys.clear());
+
+const H = { x: 0, z: 0, yaw: Math.PI * 0.9, vx: 0, vz: 0, speed: 0, phase: 0, amp: 0, t: 0 };
+const WALK = 2.3;
+function updateHero(dt) {
+  let ix = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0) + ui.stick.x;
+  let iz = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0) + ui.stick.y;
+  const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
+  const sy = Math.sin(world.cam.yaw), cy = Math.cos(world.cam.yaw);
+  const wx = ix * cy + iz * sy, wz = -ix * sy + iz * cy;
+  const k = 1 - Math.exp(-9 * dt);
+  H.vx += (wx * WALK - H.vx) * k; H.vz += (wz * WALK - H.vz) * k;
+  H.x += H.vx * dt; H.z += H.vz * dt;
+  H.speed = Math.hypot(H.vx, H.vz);
+  if (H.speed > 0.15) H.yaw += wrapAngle(Math.atan2(H.vx, H.vz) - H.yaw) * (1 - Math.exp(-9 * dt));
+  const pp = H.phase; H.phase += H.speed * dt * 3.3;
+  H.amp += (Math.min(1, H.speed / WALK) - H.amp) * (1 - Math.exp(-8 * dt)); H.t += dt;
+  if (H.speed > 0.4 && Math.floor(H.phase / Math.PI) !== Math.floor(pp / Math.PI)) audio.step(H.x, H.z, Math.floor(H.phase / Math.PI) % 2, 1, 'hero');
+}
+const hist = new PoseHistory(6);
+
+/* ---------- 그림자 ---------- */
+// 빛의 방향에 수직인 쪽 (옆에서 다가오고, 옆에 멈춘다)
+const L = world.cfg.lightOffset, sideLen = Math.hypot(L.x, L.z);
+const SIDE = new THREE.Vector2(L.z / sideLen, -L.x / sideLen);
+const START_DIST = 10, APPROACH = 0.42, STOP_DIST = 2.2, REST_OFF = 1.3;
+
+const G = { x: SIDE.x * START_DIST, z: SIDE.y * START_DIST, yaw: 0, phase: 0, amp: 0, t: 0, s: 0.9 };
+let mode = 'approach', stillT = 0, looming = 0, settleT = 0, settleFrom = null, sc0 = 1, motion = 0, darkV = 0, glow = 1;
+let said = false, swelled = false;
+
+function updateShadow(dt, now) {
+  G.t += dt;
+  const k = r => 1 - Math.exp(-r * dt);
+  const dx = H.x - G.x, dz = H.z - G.z, d = Math.hypot(dx, dz);
+  const heroMoving = H.speed > 0.5;
+  stillT = heroMoving ? 0 : stillT + dt;
+  let speed = 0;
+
+  if (mode === 'approach') {
+    const v = APPROACH * (heroMoving ? 1.9 : 1);
+    if (d > STOP_DIST + 0.05) { speed = v; G.x += dx / d * v * dt; G.z += dz / d * v * dt; }
+    else if (heroMoving) {                       // 도망치는 동안에는 일정한 거리를 두고 따라온다 (공격하지 않는다)
+      const tx = H.x - dx / d * STOP_DIST, tz = H.z - dz / d * STOP_DIST;
+      const px = G.x, pz = G.z; G.x += (tx - G.x) * k(3); G.z += (tz - G.z) * k(3); speed = Math.hypot(G.x - px, G.z - pz) / dt;
+    }
+    looming = clamp(1 - (d - 2.4) / 8.5, 0, 1);
+    const targetS = 0.9 + 0.85 * looming + (heroMoving ? 0.08 : 0);
+    G.s += (targetS - G.s) * k(0.9);
+    G.yaw += wrapAngle(Math.atan2(dx, dz) - G.yaw) * k(1.4);
+    G.amp += (clamp(speed / 0.75, 0, 1) - G.amp) * k(2.5);
+    audio.tension(looming * 0.9 + (heroMoving ? 0.25 : 0));
+    motion += ((speed > 0.05 ? 0.45 + looming * 0.7 : 0) - motion) * k(1.5);
+    darkV += ((looming * 0.38 + (heroMoving ? 0.08 : 0)) - darkV) * k(1);
+
+    if (d < 2.9 && stillT > 1.5) {               // 도망가지 않고 기다렸다
+      mode = 'settle'; settleT = 0; sc0 = G.s; settleFrom = new THREE.Vector2(G.x - H.x, G.z - H.z);
+      audio.tension(0); audio.duck(1.6);
+    }
+  } else if (mode === 'settle') {
+    settleT += dt;
+    G.amp += (0 - G.amp) * k(2); motion += (0 - motion) * k(4);
+    const e = smooth((settleT - 1.6) / 5.5);      // 짧은 무음 뒤, 천천히
+    G.x = H.x + settleFrom.x + (SIDE.x * REST_OFF - settleFrom.x) * e;
+    G.z = H.z + settleFrom.y + (SIDE.y * REST_OFF - settleFrom.y) * e;
+    G.s = sc0 + (1 - sc0) * smooth((settleT - 1.6) / 7);
+    G.yaw += wrapAngle(H.yaw - G.yaw) * k(0.8) * e;
+    darkV += (0 - darkV) * k(0.6);
+    glow += (1.3 - glow) * k(0.35);
+    if (settleT > 2.2 && !swelled) { swelled = true; audio.swell(); }
+    if (settleT > 5 && !said) { said = true; ui.say('함께 있어도 괜찮다.', 14000); }
+    if (settleT > 9) mode = 'rest';
+    speed = 0;
+  } else {                                        // rest: 곁에 머문다. 몸을 조용히 닮아 간다
+    const tx = H.x + SIDE.x * REST_OFF, tz = H.z + SIDE.y * REST_OFF;
+    G.x += (tx - G.x) * k(1.5); G.z += (tz - G.z) * k(1.5);
+    G.s += (1 - G.s) * k(1); darkV += (0 - darkV) * k(1);
+    motion += (0 - motion) * k(2); speed = 0;
+  }
+
+  const pp = G.phase; G.phase += speed * dt * 2.7;
+  if (mode === 'approach' && G.amp > 0.25 && Math.floor(G.phase / Math.PI) !== Math.floor(pp / Math.PI))
+    audio.step(G.x, G.z, Math.floor(G.phase / Math.PI) % 2, 0.6 + looming * 0.9, 'shadow');
+  audio.shadow(G.x, G.z, mode === 'rest' ? 0 : motion);
+  ui.dark(darkV);
+}
+
+/* ---------- 메인 루프 ---------- */
+let entered = false, enterTime = 0, lastT = performance.now() / 1000, headYaw = 0, lean = 0, shown = false;
+const fwd = new THREE.Vector3();
+ui.onEnter(() => {
+  entered = true; audio.start(); enterTime = performance.now() / 1000;
+  setTimeout(() => ui.cap('02 &nbsp; STAY STILL'), 2200);
+  setTimeout(() => ui.cap(null), 7500);
+  setTimeout(() => ui.hint((ui.isTouch ? '왼쪽 스틱' : 'W A S D') + ' &nbsp;·&nbsp; 도망칠 수도, 기다릴 수도 있어요', 6500), 9000);
+});
+
+function frame() {
+  const now = performance.now() / 1000, dt = Math.min(0.05, now - lastT); lastT = now;
+  const el = entered ? now - enterTime : 0;
+  if (entered) updateHero(dt);
+  if (entered && el > 4) updateShadow(dt, now);
+
+  // 몸: 그림자를 시선으로 따라가고, 다가올수록 몸이 살짝 물러난다. 옆에 머물면 다시 편안해진다.
+  const hp = { x: H.x, z: H.z, yaw: H.yaw, phase: H.phase, amp: H.amp, t: H.t };
+  hist.push(now, hp);
+  const gd = Math.hypot(G.x - H.x, G.z - H.z);
+  const tracking = mode === 'approach' || (mode === 'settle' && settleT < 3);
+  const wantHead = tracking && gd < 14 ? clamp(wrapAngle(Math.atan2(G.x - H.x, G.z - H.z) - H.yaw), -1.1, 1.1) * 0.9 : 0;
+  headYaw += (wantHead - headYaw) * (1 - Math.exp(-0.9 * dt));
+  lean += ((mode === 'approach' ? -0.11 * looming : 0) - lean) * (1 - Math.exp(-1.2 * dt));
+  hero.apply({ ...hp, headYaw, lean });
+
+  // 그림자: 접근 중에는 독립적으로, 곁에 머문 뒤에는 몸을 조금 늦게 닮는다
+  const gp = mode === 'rest' || (mode === 'settle' && settleT > 5)
+    ? (() => { const s = hist.sample(now, 0.8); return { x: G.x, z: G.z, yaw: s.yaw, phase: s.phase, amp: s.amp, t: s.t }; })()
+    : { x: G.x, z: G.z, yaw: G.yaw, phase: G.phase, amp: G.amp, t: G.t };
+  ghost.apply(gp, G.s);
+
+  world.updateCamera(dt, H.x, H.z, 4);
+  world.updateLight(dt, H.x, H.z, 1.4);
+  world.spot.intensity = world.cfg.intensity * glow * (entered ? lightOn(el) : 0);
+  world.camera.getWorldDirection(fwd); audio.listener(world.camera.position, fwd);
+  world.render();
+  requestAnimationFrame(frame);
+}
+frame();
+window.__ome = { G, H, world, get mode() { return mode; } };
+</script>
+</body>
+</html>
